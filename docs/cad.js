@@ -17,13 +17,13 @@ function signedArea2D(pts) {
   return a * 0.5;
 }
 
-function ensureWinding(pts, ccw) {
+export function ensureWinding(pts, ccw) {
   const a = signedArea2D(pts);
   if ((ccw && a < 0) || (!ccw && a > 0)) pts.reverse();
   return pts;
 }
 
-function circle2D(cx, cy, r, segs, ccw) {
+export function circle2D(cx, cy, r, segs, ccw) {
   const list = new Array(segs);
   for (let i = 0; i < segs; i++) {
     const a = ((ccw ? 1.0 : -1.0) * 2.0 * Math.PI * i) / segs;
@@ -32,7 +32,7 @@ function circle2D(cx, cy, r, segs, ccw) {
   return list;
 }
 
-function dShaftCircle2D(cx, cy, r, flatDepth, segs, ccw) {
+export function dShaftCircle2D(cx, cy, r, flatDepth, segs, ccw) {
   const list = new Array(segs);
   const xMax = r - flatDepth;
   for (let i = 0; i < segs; i++) {
@@ -212,7 +212,7 @@ function pt3Norm(a) {
   return l > 1e-12 ? { x: a.x / l, y: a.y / l, z: a.z / l } : { x: 0, y: 0, z: 1 };
 }
 
-function addCapFace(part, poly, z, topNormalPlusZ) {
+export function addCapFace(part, poly, z, topNormalPlusZ) {
   const outerCopy = ensureWinding([...poly.outer], topNormalPlusZ);
   const holesCopy = poly.holes.map(h => ensureWinding([...h], !topNormalPlusZ).map(p => ({ x: p.x, y: p.y, z })));
   part.faces.push({
@@ -229,7 +229,7 @@ function addCapFace(part, poly, z, topNormalPlusZ) {
   }
 }
 
-function addSideWall(part, loop, z0, z1, outwardFromCcwLoop) {
+export function addSideWall(part, loop, z0, z1, outwardFromCcwLoop) {
   const pts = ensureWinding([...loop], outwardFromCcwLoop);
   const n = pts.length;
   for (let i = 0; i < n; i++) {
@@ -245,33 +245,41 @@ function addSideWall(part, loop, z0, z1, outwardFromCcwLoop) {
   }
 }
 
-function addPrism(part, profile, z0, z1) {
+export function addPrism(part, profile, z0, z1) {
   addCapFace(part, profile, z0, false);
   addCapFace(part, profile, z1, true);
   addSideWall(part, profile.outer, z0, z1, true);
   for (const h of profile.holes) addSideWall(part, h, z0, z1, false);
 }
 
-function motorBoltHoles(mm, ccw = false) {
+export function motorBoltHoles(mm, ccw = false) {
   const holes = [];
   const r = mm.boltHoleDia_mm * 0.5;
+  const phasedCircle = (cx, cy, phase) => {
+    const segs = 20;
+    const pts = new Array(segs);
+    for (let i = 0; i < segs; i++) {
+      const a = phase + ((ccw ? 1.0 : -1.0) * 2.0 * Math.PI * i) / segs;
+      pts[i] = { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) };
+    }
+    return pts;
+  };
   if (mm.isSquarePattern) {
     const half = mm.boltSpacing_mm * 0.5;
-    for (const [x, y] of [[half, half], [-half, half], [-half, -half], [half, -half]]) {
-      holes.push(circle2D(x, y, r, 20, ccw));
-    }
+    const coords = [[half, half], [-half, half], [-half, -half], [half, -half]];
+    coords.forEach(([x, y], idx) => holes.push(phasedCircle(x, y, 0.08 + idx * 0.137)));
   } else {
     const cnt = Math.max(3, mm.boltCount);
     const rad = mm.boltSpacing_mm * 0.5;
     for (let i = 0; i < cnt; i++) {
       const a = (2.0 * Math.PI * i) / cnt + Math.PI / cnt;
-      holes.push(circle2D(rad * Math.cos(a), rad * Math.sin(a), r, 20, ccw));
+      holes.push(phasedCircle(rad * Math.cos(a), rad * Math.sin(a), 0.08 + i * 0.137));
     }
   }
   return holes;
 }
 
-function casingBoltHoles(inp, boltCircleR, ccw = false) {
+export function casingBoltHoles(inp, boltCircleR, ccw = false) {
   const holes = [];
   const cnt = Math.max(4, Math.round(inp.housingBoltCount));
   const hr = inp.housingBoltDia_mm * 0.5;
@@ -1026,19 +1034,19 @@ export function exportAssemblyStep(asm) {
 // Multi-Layer AutoCAD R12 DXF Exporters
 // =========================================================================
 function dxfF(v) { return Number(v.toFixed(6)).toString(); }
-function dxfHeader(layers) {
+export function dxfHeader(layers) {
   const out = ['0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n', `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.length}\n`];
   for (const [name, col] of layers) out.push(`0\nLAYER\n2\n${name}\n70\n0\n62\n${col}\n6\nCONTINUOUS\n`);
   out.push('0\nENDTAB\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n');
   return out;
 }
-function dxfCircle(out, layer, x, y, r) {
+export function dxfCircle(out, layer, x, y, r) {
   out.push(`0\nCIRCLE\n8\n${layer}\n10\n${dxfF(x)}\n20\n${dxfF(y)}\n30\n0\n40\n${dxfF(r)}\n`);
 }
-function dxfLine(out, layer, x1, y1, x2, y2) {
+export function dxfLine(out, layer, x1, y1, x2, y2) {
   out.push(`0\nLINE\n8\n${layer}\n10\n${dxfF(x1)}\n20\n${dxfF(y1)}\n30\n0\n11\n${dxfF(x2)}\n21\n${dxfF(y2)}\n31\n0\n`);
 }
-function dxfPoly(out, layer, xs, ys) {
+export function dxfPoly(out, layer, xs, ys) {
   out.push(`0\nPOLYLINE\n8\n${layer}\n66\n1\n70\n1\n`);
   for (let i = 0; i < xs.length; i++) out.push(`0\nVERTEX\n8\n${layer}\n10\n${dxfF(xs[i])}\n20\n${dxfF(ys[i])}\n`);
   out.push(`0\nSEQEND\n8\n${layer}\n`);
@@ -1155,8 +1163,21 @@ export function exportBomCsv(r) {
 }
 
 export function exportDesignJson(inp, r) {
+  if (r.driveType && r.driveType !== 'cycloidal') {
+    return JSON.stringify({
+      disclaimer: DISCLAIMER_SHORT_TR,
+      driveType: r.driveType,
+      preset: inp.presetName || r.driveType,
+      totalRatio: r.totalRatio,
+      housingOuterDiameter_mm: 2 * r.housingOuterR,
+      totalHeight_mm: r.totalHeight_mm,
+      checksPassed: r.checks.every(c => c.ok),
+      inputs: inp
+    }, null, 2);
+  }
   return JSON.stringify({
     disclaimer: DISCLAIMER_SHORT_TR,
+    driveType: 'cycloidal',
     preset: inp.presetName,
     tandemMode: !!r.isTandem,
     totalRatio: r.totalRatio,
@@ -1251,7 +1272,9 @@ export function buildFullPackageEntries(asm) {
   files.push({ name: 'stl/00_full_assembly.stl', data: exportAssemblyStl(asm) });
   files.push({ name: 'step/00_full_assembly.step', data: exportAssemblyStep(asm) });
 
-  if (!r.isTandem) {
+  if (Array.isArray(asm.dxfFiles)) {
+    for (const df of asm.dxfFiles) files.push({ name: `dxf/${df.name}`, data: df.data });
+  } else if (!r.isTandem) {
     files.push({ name: 'dxf/03_cycloidal_disc_1.dxf', data: exportDiscDxf(inp, r, false) });
     if (inp.dualDisc) files.push({ name: 'dxf/04_cycloidal_disc_2.dxf', data: exportDiscDxf(inp, r, true) });
     files.push({ name: 'dxf/01_housing_base.dxf', data: exportHousingBaseDxf(inp, r) });

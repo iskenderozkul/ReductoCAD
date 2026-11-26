@@ -1,23 +1,25 @@
-# CycloReducto 2.0 — Tek & Tandem (2 Kademeli) Sikloidal Redüktör Mühendislik ve CAD Üretim Yazılımı
+# CycloReducto 2.0 — 4 Mimarili Hassas Redüktör Mühendislik ve CAD Yazılımı
+*(Sikloidal Tek/Tandem • Planet Redüktör • Harmonik Tahrik • Dinamik İtmeli Tekil Dişli / Galaxie-Tipi)*
 
 > [!CAUTION]
 > **YASAL UYARI VE SORUMLULUK REDDİ (DISCLAIMER):**  
 > Bu yazılım, web simülasyonu, hesaplamalar, 2B/3B animasyonlar ve dışa aktarılan tüm CAD/üretim dosyaları (`.stl`, `.step`, `.dxf`, `bom.csv`, mühendislik raporları) **yalnızca eğitim, araştırma ve ön tasarım amaçlıdır**.  
 > Analitik modeller gerçek üretim toleranslarını, ısıl işlem kalitesini, yağlama koşullarını, dinamik darbe yüklerini ve montaj hatalarını kapsamaz. Bu yazılımın veya çıktılarının kullanılması, üretilmesi ya da herhangi bir sistemde uygulanması sonucunda doğabilecek **hiçbir mekanik arıza, iş kazası, maddi zarar veya kayıptan yazar ve katkı sağlayanlar sorumlu tutulamaz**. Nihai mühendislik doğrulaması ve tüm sorumluluk kullanıcıya aittir.
 >
-> *NO WARRANTY / NO LIABILITY: Provided "AS IS" for educational and preliminary design purposes only. The author assumes zero liability for manufacturing defects, mechanical failures, injuries, or damages resulting from the use of this software or its generated CAD outputs.*
+> *NO WARRANTY / NO LIABILITY: Provided "AS IS" for educational and preliminary design purposes only. The author assumes zero liability for manufacturing defects, mechanical failures, injuries, or damages resulting from the use of this software or its generated CAD outputs. "Harmonic Drive®" and "WITTENSTEIN Galaxie®" are registered trademarks of their respective owners and are cited purely as technical literature references.*
 
 ---
 
 > **Canlı Web Sürümü (Kurulumsuz Tarayıcıda Dene — GitHub Pages):**  
 > **[https://iskenderozkul.github.io/cycloidal-drive/](https://iskenderozkul.github.io/cycloidal-drive/)**
 >
-> Tarayıcı üzerinden kurulum yapmadan:
-> - **Tek Kademe** veya **Tandem (2 Kademeli, örn. 165:1)** sikloidal redüktör tasarlayıp 360° kinematik doğrulamayı anlık çalıştırabilirsiniz.
-> - **Gelişmiş 2B Animasyon Modülü** (Oynat/Duraklat, `-5°/+5°` adım, hız/yön, açı kaydırıcı, temas kuvvet vektörleri, yan yana 2 kademe izleme) ve **3B Patlatmalı/Animasyonlu Montaj** görünümünü kullanabilirsiniz.
-> - Üretilen watertight `.stl`, ISO-10303-21 `.step`, `.dxf`, `bom.csv` ve raporu tek tıkla **`.zip` paketi** olarak indirebilirsiniz.
+> Tarayıcı üzerinden kurulum yapmadan **4 farklı hassas redüktör mimarisini** tasarlayabilir, **canlı 2B/3B animasyon** ile çalıştırabilir, **`📏 Olcu Al`** / **`Sakla`** / **`Seffaf Yap`** araçlarını kullanabilir ve watertight `.stl`, ISO-10303-21 `.step`, `.dxf`, `bom.csv` + raporu tek tıkla **`.zip` paketi** olarak indirebilirsiniz.
 
-**CycloReducto 2.0**, tek ($k = 1$) ve ikili lob ($k = 2$) farkına sahip, tek diskli, 180° fazlı çift diskli ve **2 kademeli Tandem** sikloidal redüktörleri sıfırdan tasarlayan, 360° kinematik çakışma testlerinden geçiren ve üretilebilir tam mekanik montaj dosyalarını üreten açık kaynaklı bir Windows (.NET 8 WinForms + WPF 3B) ve HTML5 Web uygulamasıdır.
+**CycloReducto 2.0**, 4 temel hassas güç aktarım mimarisini tek platformda birleştiren açık kaynaklı bir Web (HTML5/Three.js) ve Masaüstü (.NET 8) mühendislik & B-Rep CAD üretim paketidir:
+1. **Sikloidal Redüktör (Tek Kademe & 2 Kademeli Tandem):** $k = 1 / k = 2$, tek/çift disk (180° faz) ve 15 parçalı Tandem montaj.
+2. **Planet Redüktör (`docs/drives/planetary.js`):** Gerçek involüt güneş ($Z_s$), yörünge + kendi ekseninde dönen planetler ($Z_p \times N_p$), sabit iç çember dişli ($Z_r$) ve taşıyıcı (*eşeksenlilik ve montaj faz kontrolleriyle*).
+3. **Harmonik Tahrik / Strain Wave Gear (`docs/drives/harmonic.js`):** Eliptik *Wave Generator*, dönen esnek bilyalar, **canlı 3B elastik eliptik deformasyona uğrayan Flexspline kap** ($Z_f$) ve *Circular Spline* ($Z_c = Z_f + 2$).
+4. **Dinamik İtmeli Tekil Dişli Sistem / Galaxie-Tipi (`docs/drives/galaxie.js`):** Oyuk milli 2-kam veya 3-kam poligon giriş, esnek iğne rulman kuşağı, kanallı kinematik diş taşıyıcı, radyal olarak bağımsız hareket eden logaritmik spiral tekil dişler ($Z_t$) ve eşlenik logaritmik spiral sabit iç halka ($Z_r = Z_t + N_{\text{cam}}$). *(Teknik literatür referansı: "Dynamic Thrusted-Tooth Gearing" / WITTENSTEIN Galaxie®.)*
 
 ---
 

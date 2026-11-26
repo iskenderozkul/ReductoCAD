@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CycloReducto 2.0 Web — Tek &amp; Tandem Sikloidal Redüktör CAD</title>
+  <title>CycloReducto 2.0 Web — Sikloidal, Planet, Harmonik &amp; Galaxie-Tipi CAD</title>
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">
   {
@@ -31,89 +31,180 @@
     <button id="btnShowDisclaimer">Detayli Yasal Uyari</button>
   </div>
 
+  <nav class="drive-bar" aria-label="Reduktor Mimarisi">
+    <span class="drive-bar-label">Mimari Secimi:</span>
+    <button class="drive-btn active" data-drive="cycloidal">1. Sikloidal (Tek / Tandem)</button>
+    <button class="drive-btn" data-drive="planetary">2. Planet Reduktor</button>
+    <button class="drive-btn" data-drive="harmonic">3. Harmonik Tahrik (Harmonic)</button>
+    <button class="drive-btn" data-drive="galaxie">4. Dinamik Itmeli Disli (Galaxie-Tipi)</button>
+  </nav>
+
   <main class="workspace">
     <aside class="sidebar">
-      <div class="side-tabs">
-        <button class="active" data-tab="tabPerf">Performans</button>
-        <button data-tab="tabCyc">Sikloid</button>
-        <button data-tab="tabDisc">Disk/Delik</button>
-        <button data-tab="tabHouse">Kasa/Rulman</button>
-        <button data-tab="tabTandem">Tandem (2K)</button>
+      <!-- 1. CYCLOIDAL SIDEBAR -->
+      <div id="sidebarCycloidal" class="arch-sidebar active">
+        <div class="side-tabs">
+          <button class="active" data-tab="tabPerf">Performans</button>
+          <button data-tab="tabCyc">Sikloid</button>
+          <button data-tab="tabDisc">Disk/Delik</button>
+          <button data-tab="tabHouse">Kasa/Rulman</button>
+          <button data-tab="tabTandem">Tandem (2K)</button>
+        </div>
+
+        <div class="side-body">
+          <div id="tabPerf" class="tab-pane active">
+            <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="torqueOut_Nm" type="number" step="0.5" min="0.5"></div>
+            <div class="field-row"><label>Motor Devri n1 [rpm]</label><input id="n1_rpm" type="number" step="10" min="1"></div>
+            <div class="field-row"><label>Hedef Omur [saat]</label><input id="lifeHours" type="number" step="500" min="100"></div>
+            <div class="field-row"><label>Emniyet Katsayisi SF</label><input id="safety" type="number" step="0.1" min="1"></div>
+            <div class="field-row"><label>Kullanim Faktoru KA</label><input id="appFactor" type="number" step="0.05" min="1"></div>
+            <div class="field-col"><label>Disk &amp; Govde Malzemesi</label><select id="discSteelName"></select></div>
+            <div class="field-col"><label>Mil &amp; Pim Malzemesi</label><select id="shaftSteelName"></select></div>
+          </div>
+
+          <div id="tabCyc" class="tab-pane">
+            <div class="field-row"><label>Sabit Pim Sayisi Zp</label><input id="pins" type="number" step="1" min="6" max="60"></div>
+            <div class="field-row">
+              <label>Lob Farki k (Zc=Zp-k)</label>
+              <select id="toothDiff"><option value="1">1 - tek fark</option><option value="2">2 - ikili lob</option></select>
+            </div>
+            <div class="field-row"><label>Pim Pitch Rw [mm]</label><input id="ringPitchRadius_mm" type="number" step="0.5" min="10"></div>
+            <div class="field-row"><label>Eksantrisite e [mm]</label><input id="eccentricity_mm" type="number" step="0.05" min="0.2"></div>
+            <label class="check-row"><input id="useBearingRollers" type="checkbox"> Sabit pim olarak RULMAN kullan</label>
+            <div class="field-row"><label>Sert Sabit Pim Capi [mm]</label><input id="ringPinDia_mm" type="number" step="0.5" min="2"></div>
+            <div class="field-row"><label>Profil Boslugu dr [mm]</label><input id="profileClearance_mm" type="number" step="0.01" min="0"></div>
+            <button id="btnSuggestRw" class="helper-btn">K1 ~ 0.85 icin Onerilen Rw Hesapla</button>
+          </div>
+
+          <div id="tabDisc" class="tab-pane">
+            <label class="check-row"><input id="dualDisc" type="checkbox"> Cift Sikloidal Disk (180° Faz)</label>
+            <div class="field-row"><label>Tek Disk Kalinligi [mm]</label><input id="discWidth_mm" type="number" step="0.5" min="2"></div>
+            <div class="field-row"><label>Ara Bilezik (Spacer) [mm]</label><input id="spacerWidth_mm" type="number" step="0.5" min="0.5"></div>
+            <div class="field-row"><label>Cikis Pimi Adedi N_out</label><input id="outputPinCount" type="number" step="1" min="3" max="16"></div>
+            <div class="field-row"><label>Cikis Pimi Capi [mm]</label><input id="outputPinDia_mm" type="number" step="0.5" min="2"></div>
+            <div class="field-row"><label>Cikis Pitch R_out [mm]</label><input id="outputPitchRadius_mm" type="number" step="0.5" min="6"></div>
+            <div class="field-row"><label>Delik Radyal Bosluk [mm]</label><input id="outputHoleClearance_mm" type="number" step="0.01" min="0"></div>
+            <button id="btnAutoOut" class="helper-btn">Optimum R_out Otomatik Yerlestir</button>
+          </div>
+
+          <div id="tabHouse" class="tab-pane">
+            <div class="field-row"><label>Motor Arayuzu</label><select id="motorMountName"></select></div>
+            <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="inputShaftDia_mm" type="number" step="0.5" min="3"></div>
+            <div class="field-row"><label>Kasa Dis Duvar Payi [mm]</label><input id="housingWall_mm" type="number" step="0.5" min="3"></div>
+            <div class="field-row"><label>Alt Taban Kalinligi [mm]</label><input id="baseThickness_mm" type="number" step="0.5" min="4"></div>
+            <div class="field-row"><label>Ust Kapak Kalinligi [mm]</label><input id="coverThickness_mm" type="number" step="0.5" min="4"></div>
+            <div class="field-row"><label>Kasa Civata Adedi</label><input id="housingBoltCount" type="number" step="1" min="4"></div>
+            <label class="check-row"><input id="autoBearings" type="checkbox"> Rulmanlari otomatik sec</label>
+            <div class="field-col"><label>Pim Rulmani (Rulman Modunda)</label><select id="rollerBearingName"></select></div>
+            <div class="field-col"><label>Eksantrik Disk Rulmani</label><select id="centerBearingName"></select></div>
+            <div class="field-col"><label>Cikis Ana Rulmani</label><select id="outputBearingName"></select></div>
+          </div>
+
+          <div id="tabTandem" class="tab-pane">
+            <div class="tandem-box">
+              <label class="check-row tandem-label">
+                <input id="tandemMode" type="checkbox"> Tandem (2 Kademeli Reduktor) Aktif
+              </label>
+            </div>
+            <div id="tandemFields">
+              <div class="field-row"><label>K2 Sabit Pim Sayisi Zp2</label><input id="stage2Pins" type="number" step="1" min="6" max="60"></div>
+              <div class="field-row">
+                <label>K2 Lob Farki k2</label>
+                <select id="stage2ToothDiff"><option value="1">1 - tek fark</option><option value="2">2 - ikili lob</option></select>
+              </div>
+              <div class="field-row"><label>K2 Pim Pitch Rw2 [mm]</label><input id="stage2Rw" type="number" step="0.5" min="15"></div>
+              <div class="field-row"><label>K2 Eksantrisite e2 [mm]</label><input id="stage2Ecc" type="number" step="0.05" min="0.2"></div>
+              <div class="field-row"><label>K2 Sabit Pim Capi [mm]</label><input id="stage2RingPinDia" type="number" step="0.5" min="2"></div>
+              <label class="check-row"><input id="stage2DualDisc" type="checkbox"> K2 Cift Sikloidal Disk (180° Faz)</label>
+              <div class="field-row"><label>K2 Disk Kalinligi [mm]</label><input id="stage2DiscWidth" type="number" step="0.5" min="2"></div>
+              <div class="field-row"><label>K2 Ara Bilezik [mm]</label><input id="stage2SpacerWidth" type="number" step="0.5" min="0.5"></div>
+              <div class="field-row"><label>K2 Cikis Pimi Adedi</label><input id="stage2OutPinCount" type="number" step="1" min="3" max="16"></div>
+              <div class="field-row"><label>K2 Cikis Pimi Capi [mm]</label><input id="stage2OutPinDia" type="number" step="0.5" min="2"></div>
+              <div class="field-row"><label>K2 Cikis Pitch R_out2 [mm]</label><input id="stage2OutPitchR" type="number" step="0.5" min="6"></div>
+              <div class="field-col"><label>Ara Kademe Rulmani (Diyafram)</label><select id="interstageBearingName"></select></div>
+              <div class="field-col"><label>K2 Eksantrik Disk Rulmani</label><select id="stage2CenterBearingName"></select></div>
+              <button id="btnSuggestRw2" class="helper-btn">K1_2 ~ 0.70 icin Rw2 Oner</button>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div class="side-body">
-        <div id="tabPerf" class="tab-pane active">
-          <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="torqueOut_Nm" type="number" step="0.5" min="0.5"></div>
-          <div class="field-row"><label>Motor Devri n1 [rpm]</label><input id="n1_rpm" type="number" step="10" min="1"></div>
-          <div class="field-row"><label>Hedef Omur [saat]</label><input id="lifeHours" type="number" step="500" min="100"></div>
-          <div class="field-row"><label>Emniyet Katsayisi SF</label><input id="safety" type="number" step="0.1" min="1"></div>
-          <div class="field-row"><label>Kullanim Faktoru KA</label><input id="appFactor" type="number" step="0.05" min="1"></div>
-          <div class="field-col"><label>Disk &amp; Govde Malzemesi</label><select id="discSteelName"></select></div>
-          <div class="field-col"><label>Mil &amp; Pim Malzemesi</label><select id="shaftSteelName"></select></div>
+      <!-- 2. PLANETARY SIDEBAR -->
+      <div id="sidebarPlanetary" class="arch-sidebar">
+        <div class="side-body">
+          <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="pl_torqueOut_Nm" type="number" step="1" min="1"></div>
+          <div class="field-row"><label>Giris Devri n1 [rpm]</label><input id="pl_n1_rpm" type="number" step="50" min="10"></div>
+          <div class="field-row"><label>Gunes Dis Sayisi Zs</label><input id="pl_zs" type="number" step="1" min="12" max="60"></div>
+          <div class="field-row"><label>Planet Dis Sayisi Zp</label><input id="pl_zp" type="number" step="1" min="12" max="80"></div>
+          <div class="field-row"><label>Planet Adedi Np</label><input id="pl_np" type="number" step="1" min="2" max="6"></div>
+          <div class="field-row"><label>Modul m [mm]</label><input id="pl_module_mm" type="number" step="0.05" min="0.5" max="5"></div>
+          <div class="field-row"><label>Basinc Acisi [°]</label><input id="pl_pressureAngle_deg" type="number" step="0.5" min="14.5" max="25"></div>
+          <div class="field-row"><label>Dis Genisligi b [mm]</label><input id="pl_faceWidth_mm" type="number" step="1" min="4"></div>
+          <div class="field-row"><label>Motor Arayuzu</label><select id="pl_motorMountName"></select></div>
+          <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="pl_inputShaftDia_mm" type="number" step="0.5" min="3"></div>
+          <div class="field-row"><label>Kasa Et Payi [mm]</label><input id="pl_housingWall_mm" type="number" step="0.5" min="3"></div>
+          <div class="field-row"><label>Kasa Civata Adedi</label><input id="pl_housingBoltCount" type="number" step="1" min="4"></div>
+          <div class="field-col"><label>Disli Malzemesi</label><select id="pl_discSteelName"></select></div>
+          <div class="field-col"><label>Mil &amp; Tasiyici Malzemesi</label><select id="pl_shaftSteelName"></select></div>
+          <div class="arch-note">
+            <b>Planet Reduktor Kosullari:</b><br>
+            • Cember Disli: <code>Zr = Zs + 2·Zp</code><br>
+            • Montaj Faz Kosulu: <code>(Zs + Zr) mod Np = 0</code><br>
+            • Tahvil Orani: <code>i = 1 + Zr / Zs</code> (ayni yon)
+          </div>
         </div>
+      </div>
 
-        <div id="tabCyc" class="tab-pane">
-          <div class="field-row"><label>Sabit Pim Sayisi Zp</label><input id="pins" type="number" step="1" min="6" max="60"></div>
+      <!-- 3. HARMONIC DRIVE SIDEBAR -->
+      <div id="sidebarHarmonic" class="arch-sidebar">
+        <div class="side-body">
+          <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="hm_torqueOut_Nm" type="number" step="1" min="1"></div>
+          <div class="field-row"><label>Giris Devri n1 [rpm]</label><input id="hm_n1_rpm" type="number" step="50" min="10"></div>
+          <div class="field-row"><label>Flexspline Dis Zf (cift)</label><input id="hm_zf" type="number" step="2" min="40" max="240"></div>
+          <div class="field-row"><label>Dis Modulu m [mm]</label><input id="hm_module_mm" type="number" step="0.05" min="0.25" max="2"></div>
+          <div class="field-row"><label>Flexspline Kap Boyu L [mm]</label><input id="hm_cupLength_mm" type="number" step="1" min="16"></div>
+          <div class="field-row"><label>Kap Et Kalinligi t [mm]</label><input id="hm_wallThickness_mm" type="number" step="0.05" min="0.35" max="3"></div>
+          <div class="field-row"><label>Disli Yuz Genisligi [mm]</label><input id="hm_toothWidth_mm" type="number" step="0.5" min="4"></div>
+          <div class="field-row"><label>Motor Arayuzu</label><select id="hm_motorMountName"></select></div>
+          <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="hm_inputShaftDia_mm" type="number" step="0.5" min="3"></div>
+          <div class="field-row"><label>Kasa Et Payi [mm]</label><input id="hm_housingWall_mm" type="number" step="0.5" min="3"></div>
+          <div class="field-row"><label>Kasa Civata Adedi</label><input id="hm_housingBoltCount" type="number" step="1" min="4"></div>
+          <div class="field-col"><label>Flexspline &amp; Cember Malzemesi</label><select id="hm_discSteelName"></select></div>
+          <div class="field-col"><label>Wave Generator Kam Malzemesi</label><select id="hm_shaftSteelName"></select></div>
+          <div class="arch-note">
+            <b>Harmonik Tahrik (Strain Wave Gear):</b><br>
+            • Sabit Circular Spline: <code>Zc = Zf + 2</code><br>
+            • Tahvil: <code>i = -Zf / 2</code> (ters yon)<br>
+            • 3B gorunumde Flexspline kap canli elastik eliptik deformasyon gosterir. ("Harmonic Drive®" teknik literatur referansidir.)
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. GALAXIE-TYPE DYNAMIC THRUSTED-TOOTH SIDEBAR -->
+      <div id="sidebarGalaxie" class="arch-sidebar">
+        <div class="side-body">
+          <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="gx_torqueOut_Nm" type="number" step="2" min="2"></div>
+          <div class="field-row"><label>Giris Devri n1 [rpm]</label><input id="gx_n1_rpm" type="number" step="50" min="10"></div>
           <div class="field-row">
-            <label>Lob Farki k (Zc=Zp-k)</label>
-            <select id="toothDiff"><option value="1">1 - tek fark</option><option value="2">2 - ikili lob</option></select>
+            <label>Poligon Kam Sayisi N_cam</label>
+            <select id="gx_nCam"><option value="2">2-Kam Poligon</option><option value="3">3-Kam Poligon</option></select>
           </div>
-          <div class="field-row"><label>Pim Pitch Rw [mm]</label><input id="ringPitchRadius_mm" type="number" step="0.5" min="10"></div>
-          <div class="field-row"><label>Eksantrisite e [mm]</label><input id="eccentricity_mm" type="number" step="0.05" min="0.2"></div>
-          <label class="check-row"><input id="useBearingRollers" type="checkbox"> Sabit pim olarak RULMAN kullan</label>
-          <div class="field-row"><label>Sert Sabit Pim Capi [mm]</label><input id="ringPinDia_mm" type="number" step="0.5" min="2"></div>
-          <div class="field-row"><label>Profil Boslugu dr [mm]</label><input id="profileClearance_mm" type="number" step="0.01" min="0"></div>
-          <button id="btnSuggestRw" class="helper-btn">K1 ~ 0.85 icin Onerilen Rw Hesapla</button>
-        </div>
-
-        <div id="tabDisc" class="tab-pane">
-          <label class="check-row"><input id="dualDisc" type="checkbox"> Cift Sikloidal Disk (180° Faz)</label>
-          <div class="field-row"><label>Tek Disk Kalinligi [mm]</label><input id="discWidth_mm" type="number" step="0.5" min="2"></div>
-          <div class="field-row"><label>Ara Bilezik (Spacer) [mm]</label><input id="spacerWidth_mm" type="number" step="0.5" min="0.5"></div>
-          <div class="field-row"><label>Cikis Pimi Adedi N_out</label><input id="outputPinCount" type="number" step="1" min="3" max="16"></div>
-          <div class="field-row"><label>Cikis Pimi Capi [mm]</label><input id="outputPinDia_mm" type="number" step="0.5" min="2"></div>
-          <div class="field-row"><label>Cikis Pitch R_out [mm]</label><input id="outputPitchRadius_mm" type="number" step="0.5" min="6"></div>
-          <div class="field-row"><label>Delik Radyal Bosluk [mm]</label><input id="outputHoleClearance_mm" type="number" step="0.01" min="0"></div>
-          <button id="btnAutoOut" class="helper-btn">Optimum R_out Otomatik Yerlestir</button>
-        </div>
-
-        <div id="tabHouse" class="tab-pane">
-          <div class="field-row"><label>Motor Arayuzu</label><select id="motorMountName"></select></div>
-          <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="inputShaftDia_mm" type="number" step="0.5" min="3"></div>
-          <div class="field-row"><label>Kasa Dis Duvar Payi [mm]</label><input id="housingWall_mm" type="number" step="0.5" min="3"></div>
-          <div class="field-row"><label>Alt Taban Kalinligi [mm]</label><input id="baseThickness_mm" type="number" step="0.5" min="4"></div>
-          <div class="field-row"><label>Ust Kapak Kalinligi [mm]</label><input id="coverThickness_mm" type="number" step="0.5" min="4"></div>
-          <div class="field-row"><label>Kasa Civata Adedi</label><input id="housingBoltCount" type="number" step="1" min="4"></div>
-          <label class="check-row"><input id="autoBearings" type="checkbox"> Rulmanlari otomatik sec</label>
-          <div class="field-col"><label>Pim Rulmani (Rulman Modunda)</label><select id="rollerBearingName"></select></div>
-          <div class="field-col"><label>Eksantrik Disk Rulmani</label><select id="centerBearingName"></select></div>
-          <div class="field-col"><label>Cikis Ana Rulmani</label><select id="outputBearingName"></select></div>
-        </div>
-
-        <div id="tabTandem" class="tab-pane">
-          <div class="tandem-box">
-            <label class="check-row tandem-label">
-              <input id="tandemMode" type="checkbox"> Tandem (2 Kademeli Reduktor) Aktif
-            </label>
-          </div>
-          <div id="tandemFields">
-            <div class="field-row"><label>K2 Sabit Pim Sayisi Zp2</label><input id="stage2Pins" type="number" step="1" min="6" max="60"></div>
-            <div class="field-row">
-              <label>K2 Lob Farki k2</label>
-              <select id="stage2ToothDiff"><option value="1">1 - tek fark</option><option value="2">2 - ikili lob</option></select>
-            </div>
-            <div class="field-row"><label>K2 Pim Pitch Rw2 [mm]</label><input id="stage2Rw" type="number" step="0.5" min="15"></div>
-            <div class="field-row"><label>K2 Eksantrisite e2 [mm]</label><input id="stage2Ecc" type="number" step="0.05" min="0.2"></div>
-            <div class="field-row"><label>K2 Sabit Pim Capi [mm]</label><input id="stage2RingPinDia" type="number" step="0.5" min="2"></div>
-            <label class="check-row"><input id="stage2DualDisc" type="checkbox"> K2 Cift Sikloidal Disk (180° Faz)</label>
-            <div class="field-row"><label>K2 Disk Kalinligi [mm]</label><input id="stage2DiscWidth" type="number" step="0.5" min="2"></div>
-            <div class="field-row"><label>K2 Ara Bilezik [mm]</label><input id="stage2SpacerWidth" type="number" step="0.5" min="0.5"></div>
-            <div class="field-row"><label>K2 Cikis Pimi Adedi</label><input id="stage2OutPinCount" type="number" step="1" min="3" max="16"></div>
-            <div class="field-row"><label>K2 Cikis Pimi Capi [mm]</label><input id="stage2OutPinDia" type="number" step="0.5" min="2"></div>
-            <div class="field-row"><label>K2 Cikis Pitch R_out2 [mm]</label><input id="stage2OutPitchR" type="number" step="0.5" min="6"></div>
-            <div class="field-col"><label>Ara Kademe Rulmani (Diyafram)</label><select id="interstageBearingName"></select></div>
-            <div class="field-col"><label>K2 Eksantrik Disk Rulmani</label><select id="stage2CenterBearingName"></select></div>
-            <button id="btnSuggestRw2" class="helper-btn">K1_2 ~ 0.70 icin Rw2 Oner</button>
+          <div class="field-row"><label>Tekil Dis Adedi Zt</label><input id="gx_zt" type="number" step="1" min="12" max="72"></div>
+          <div class="field-row"><label>Dis Pitch Yaricapi Rp [mm]</label><input id="gx_pitchRadius_mm" type="number" step="1" min="24"></div>
+          <div class="field-row"><label>Radyal Itme Stroku [mm]</label><input id="gx_stroke_mm" type="number" step="0.1" min="1.2" max="6"></div>
+          <div class="field-row"><label>Log. Spiral Acisi β [°]</label><input id="gx_spiralAngle_deg" type="number" step="1" min="10" max="35"></div>
+          <div class="field-row"><label>Dis Yuz Genisligi b [mm]</label><input id="gx_faceWidth_mm" type="number" step="1" min="6"></div>
+          <div class="field-row"><label>Oyuk Mil Ic Capi [mm]</label><input id="gx_hollowBore_mm" type="number" step="1" min="8"></div>
+          <div class="field-row"><label>Kasa Et Payi [mm]</label><input id="gx_housingWall_mm" type="number" step="0.5" min="4"></div>
+          <div class="field-row"><label>Kasa Civata Adedi</label><input id="gx_housingBoltCount" type="number" step="1" min="4"></div>
+          <div class="field-col"><label>Cember &amp; Govde Malzemesi</label><select id="gx_discSteelName"></select></div>
+          <div class="field-col"><label>Poligon Kam &amp; Tekil Dis Malzemesi</label><select id="gx_shaftSteelName"></select></div>
+          <div class="arch-note">
+            <b>Dinamik Itmeli Tekil Disli Sistem:</b><br>
+            • Sabit Spiral Halka: <code>Zr = Zt + N_cam</code><br>
+            • Tahvil: <code>i = Zt / N_cam</code> (ters yon)<br>
+            • Her tekil dis kendi kilavuzunda radyal hareket ederek logaritmik spiral yuzeyle temas kurar.<br>
+            • <i>Teknik literatur referansi: "Dynamic Thrusted-Tooth Gearing" / WITTENSTEIN Galaxie®.</i>
           </div>
         </div>
       </div>
@@ -123,7 +214,7 @@
 
     <section class="main-area">
       <div class="view-tabs">
-        <button class="vtab active" data-view="view3d">3B Tam Montaj &amp; Patlatma</button>
+        <button class="vtab active" data-view="view3d">3B Tam Montaj &amp; Canli Animasyon</button>
         <button class="vtab" data-view="view2d">2B Kinematik &amp; Animasyon</button>
         <button class="vtab" data-view="viewData">Kontroller, BOM &amp; Rapor</button>
         <div id="kpiStrip" class="kpi-strip"></div>
@@ -136,7 +227,7 @@
             <button id="btn3dStepBack">◀ -5°</button>
             <button id="btn3dStepFwd">+5° ▶</button>
             <button id="btn3dReset">⟲ 0°</button>
-            <label class="inline">Hiz: <input id="rngSpeed3d" type="range" min="0.1" max="4" step="0.1" value="1" style="width:65px"> <span id="lblSpeed3d">1.0x</span></label>
+            <label class="inline">Hiz: <input id="rngSpeed3d" type="range" min="0.1" max="6" step="0.1" value="1.5" style="width:65px"> <span id="lblSpeed3d">1.5x</span></label>
             <button id="btn3dDir" data-dir="1">Yon: CCW</button>
             <label class="inline">φ: <input id="rngPhi3d" type="range" min="0" max="1080" step="1" value="0" style="width:95px"> <span id="lblPhi3d">0°</span></label>
             <div class="tb-sep"></div>
@@ -165,6 +256,7 @@
             <button id="btn3dXray">Kasa Seffaf</button>
             <button id="btn3dSolidAll">Hepsi Kati</button>
             <button id="btn3dEdges" class="active">Kenarlar</button>
+            <button id="btn3dArrows" class="active">Yon Oklari</button>
             <div class="tb-sep"></div>
             <button id="btn3dMeasure">📏 Olcu Al</button>
             <label class="inline"><input id="chk3dSnap" type="checkbox" checked> Kose Yakala</label>
@@ -189,7 +281,7 @@
             <button id="btn2dStepBack">◀ -5°</button>
             <button id="btn2dStepFwd">+5° ▶</button>
             <button id="btn2dReset">⟲ 0°</button>
-            <label class="inline">Hiz: <input id="rngSpeed2d" type="range" min="0.1" max="4" step="0.1" value="1" style="width:70px"> <span id="lblSpeed2d">1.0x</span></label>
+            <label class="inline">Hiz: <input id="rngSpeed2d" type="range" min="0.1" max="6" step="0.1" value="1.5" style="width:70px"> <span id="lblSpeed2d">1.5x</span></label>
             <button id="btn2dDir">Yon: CCW</button>
             <label class="inline">Aci φ: <input id="rngPhi2d" type="range" min="0" max="1080" step="1" value="0" style="width:120px"> <span id="lblPhi2d">0°</span></label>
             <label id="sel2dStageWrap" class="inline" style="display:none">Gorunum:
@@ -202,10 +294,10 @@
             <button id="btn2dFit">Sigdir</button>
           </div>
           <div class="toolbar toolbar-sub">
-            <label class="inline"><input id="chk2dHousing" type="checkbox" checked> Kasa &amp; Pimler</label>
-            <label class="inline"><input id="chk2dDisc1" type="checkbox" checked> Disk 1</label>
-            <label class="inline"><input id="chk2dDisc2" type="checkbox" checked> Disk 2 (180°)</label>
-            <label class="inline"><input id="chk2dOutPins" type="checkbox" checked> Cikis Pimleri</label>
+            <label class="inline"><input id="chk2dHousing" type="checkbox" checked> <span id="lbl2dLayer1">Kasa &amp; Pimler</span></label>
+            <label class="inline"><input id="chk2dDisc1" type="checkbox" checked> <span id="lbl2dLayer2">Disk 1 / Giris</span></label>
+            <label class="inline"><input id="chk2dDisc2" type="checkbox" checked> <span id="lbl2dLayer3">Disk 2 / Disler</span></label>
+            <label class="inline"><input id="chk2dOutPins" type="checkbox" checked> <span id="lbl2dLayer4">Cikis / Tasiyici</span></label>
             <label class="inline"><input id="chk2dForces" type="checkbox" checked> Temas Kuvvet Vektorleri</label>
           </div>
           <div class="canvas-wrap">
@@ -221,7 +313,7 @@
               <div id="dlGrid" class="dl-grid"></div>
             </div>
             <div class="card">
-              <h3>Muhendislik ve 360° Kinematik Kontroller</h3>
+              <h3>Muhendislik ve Kinematik Kontroller</h3>
               <table class="grid">
                 <thead><tr><th>Durum</th><th>Kontrol</th><th>Deger</th><th>Limit</th><th>Aciklama</th></tr></thead>
                 <tbody id="checksBody"></tbody>

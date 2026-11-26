@@ -15,26 +15,38 @@ import {
   exportStlBinary,
   scallopedRing2D
 } from './cad.js';
+import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js';
+import { HARMONIC_PRESETS, buildHarmonicAssembly, computeHarmonic, drawHarmonic2D } from './drives/harmonic.js';
+import { GALAXIE_PRESETS, buildGalaxieAssembly, computeGalaxie, drawGalaxie2D } from './drives/galaxie.js';
 import { Viewer3D } from './viewer3d.js';
 
 const $ = id => document.getElementById(id);
 
+let currentDrive = 'cycloidal';
 let currentInp = { ...PRESETS.nema17 };
 let currentCalc = null;
 let currentAsm = null;
 let viewer3d = null;
 let isDarkTheme = false;
-let lastTelemetry = { phiDeg: 0, theta1Deg: 0, thetaOutDeg: 0, ratio: 29, isTandem: false };
+let lastTelemetry = { phiDeg: 0, theta1Deg: 0, thetaOutDeg: 0, ratio: 29, driveType: 'cycloidal', isTandem: false };
 
 // 2D Animation & View State
 let anim2dOn = false;
 let phi2d = 0;
-let speed2d = 1.0;
+let speed2d = 1.5;
 let dir2d = 1;
 let zoom2d = 1.0;
 let pan2d = { x: 0, y: 0 };
 let dragging2d = false;
 let dragLast2d = { x: 0, y: 0 };
+let last2dTickMs = performance.now();
+
+function presetsForDrive(drive) {
+  if (drive === 'planetary') return Object.values(PLANETARY_PRESETS);
+  if (drive === 'harmonic') return Object.values(HARMONIC_PRESETS);
+  if (drive === 'galaxie') return Object.values(GALAXIE_PRESETS);
+  return Object.values(PRESETS);
+}
 
 function downloadBlob(filename, data, mime = 'application/octet-stream') {
   const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
@@ -57,16 +69,13 @@ function applyTheme(dark) {
   viewer3d?.setTheme(isDarkTheme);
 }
 
-function populateSelects() {
-  const cboPreset = $('cboPreset');
-  for (const p of Object.values(PRESETS)) {
-    const opt = document.createElement('option');
-    opt.value = p.key;
-    opt.textContent = p.presetName;
-    cboPreset.appendChild(opt);
-  }
-
-  for (const id of ['discSteelName', 'shaftSteelName']) {
+function populateCatalogSelects() {
+  for (const id of [
+    'discSteelName', 'shaftSteelName',
+    'pl_discSteelName', 'pl_shaftSteelName',
+    'hm_discSteelName', 'hm_shaftSteelName',
+    'gx_discSteelName', 'gx_shaftSteelName'
+  ]) {
     const sel = $(id);
     for (const m of CATALOG.materials) {
       const opt = document.createElement('option');
@@ -76,12 +85,14 @@ function populateSelects() {
     }
   }
 
-  const mmSel = $('motorMountName');
-  for (const mm of CATALOG.motorMounts) {
-    const opt = document.createElement('option');
-    opt.value = mm.name;
-    opt.textContent = mm.name;
-    mmSel.appendChild(opt);
+  for (const id of ['motorMountName', 'pl_motorMountName', 'hm_motorMountName']) {
+    const sel = $(id);
+    for (const mm of CATALOG.motorMounts) {
+      const opt = document.createElement('option');
+      opt.value = mm.name;
+      opt.textContent = mm.name;
+      sel.appendChild(opt);
+    }
   }
 
   for (const id of [
@@ -98,8 +109,99 @@ function populateSelects() {
   }
 }
 
+function populatePresetDropdown(drive) {
+  const cboPreset = $('cboPreset');
+  cboPreset.innerHTML = '';
+  for (const p of presetsForDrive(drive)) {
+    const opt = document.createElement('option');
+    opt.value = p.key;
+    opt.textContent = p.presetName;
+    cboPreset.appendChild(opt);
+  }
+}
+
+function update2dLayerLabels(drive) {
+  if (drive === 'planetary') {
+    $('lbl2dLayer1').textContent = 'Cember Disli (Ring)';
+    $('lbl2dLayer2').textContent = 'Gunes Disli (Sun)';
+    $('lbl2dLayer3').textContent = 'Planet Disliler';
+    $('lbl2dLayer4').textContent = 'Tasiyici Yorunge';
+  } else if (drive === 'harmonic') {
+    $('lbl2dLayer1').textContent = 'Circular Spline';
+    $('lbl2dLayer2').textContent = 'Flexspline (Esnek)';
+    $('lbl2dLayer3').textContent = 'Wave Generator & Bilya';
+    $('lbl2dLayer4').textContent = 'Kontur Referansi';
+  } else if (drive === 'galaxie') {
+    $('lbl2dLayer1').textContent = 'Log. Spiral Cember';
+    $('lbl2dLayer2').textContent = 'Poligon Kam & Igne';
+    $('lbl2dLayer3').textContent = 'Bagimsiz Dinamik Disler';
+    $('lbl2dLayer4').textContent = 'Tasiyici Kilavuzlari';
+  } else {
+    $('lbl2dLayer1').textContent = 'Kasa & Pimler';
+    $('lbl2dLayer2').textContent = 'Disk 1';
+    $('lbl2dLayer3').textContent = 'Disk 2 (180°)';
+    $('lbl2dLayer4').textContent = 'Cikis Pimleri';
+  }
+}
+
 function loadInputToForm(inp) {
   currentInp = { ...inp };
+  if (currentDrive === 'planetary') {
+    $('pl_torqueOut_Nm').value = inp.torqueOut_Nm;
+    $('pl_n1_rpm').value = inp.n1_rpm;
+    $('pl_zs').value = inp.zs;
+    $('pl_zp').value = inp.zp;
+    $('pl_np').value = inp.np;
+    $('pl_module_mm').value = inp.module_mm;
+    $('pl_pressureAngle_deg').value = inp.pressureAngle_deg;
+    $('pl_faceWidth_mm').value = inp.faceWidth_mm;
+    $('pl_motorMountName').value = inp.motorMountName;
+    $('pl_inputShaftDia_mm').value = inp.inputShaftDia_mm;
+    $('pl_housingWall_mm').value = inp.housingWall_mm;
+    $('pl_housingBoltCount').value = inp.housingBoltCount;
+    $('pl_discSteelName').value = inp.discSteelName;
+    $('pl_shaftSteelName').value = inp.shaftSteelName;
+    $('sel2dStageWrap').style.display = 'none';
+    return;
+  }
+
+  if (currentDrive === 'harmonic') {
+    $('hm_torqueOut_Nm').value = inp.torqueOut_Nm;
+    $('hm_n1_rpm').value = inp.n1_rpm;
+    $('hm_zf').value = inp.zf;
+    $('hm_module_mm').value = inp.module_mm;
+    $('hm_cupLength_mm').value = inp.cupLength_mm;
+    $('hm_wallThickness_mm').value = inp.wallThickness_mm;
+    $('hm_toothWidth_mm').value = inp.toothWidth_mm;
+    $('hm_motorMountName').value = inp.motorMountName;
+    $('hm_inputShaftDia_mm').value = inp.inputShaftDia_mm;
+    $('hm_housingWall_mm').value = inp.housingWall_mm;
+    $('hm_housingBoltCount').value = inp.housingBoltCount;
+    $('hm_discSteelName').value = inp.discSteelName;
+    $('hm_shaftSteelName').value = inp.shaftSteelName;
+    $('sel2dStageWrap').style.display = 'none';
+    return;
+  }
+
+  if (currentDrive === 'galaxie') {
+    $('gx_torqueOut_Nm').value = inp.torqueOut_Nm;
+    $('gx_n1_rpm').value = inp.n1_rpm;
+    $('gx_nCam').value = String(inp.nCam);
+    $('gx_zt').value = inp.zt;
+    $('gx_pitchRadius_mm').value = inp.pitchRadius_mm;
+    $('gx_stroke_mm').value = inp.stroke_mm;
+    $('gx_spiralAngle_deg').value = inp.spiralAngle_deg;
+    $('gx_faceWidth_mm').value = inp.faceWidth_mm;
+    $('gx_hollowBore_mm').value = inp.hollowBore_mm;
+    $('gx_housingWall_mm').value = inp.housingWall_mm;
+    $('gx_housingBoltCount').value = inp.housingBoltCount;
+    $('gx_discSteelName').value = inp.discSteelName;
+    $('gx_shaftSteelName').value = inp.shaftSteelName;
+    $('sel2dStageWrap').style.display = 'none';
+    return;
+  }
+
+  // Cycloidal
   $('torqueOut_Nm').value = inp.torqueOut_Nm;
   $('n1_rpm').value = inp.n1_rpm;
   $('lifeHours').value = inp.lifeHours;
@@ -135,7 +237,6 @@ function loadInputToForm(inp) {
   $('centerBearingName').value = inp.centerBearingName;
   $('outputBearingName').value = inp.outputBearingName;
 
-  // Tandem Stage 2 fields
   $('tandemMode').checked = !!inp.tandemMode;
   $('stage2Pins').value = inp.stage2Pins ?? 16;
   $('stage2ToothDiff').value = String(inp.stage2ToothDiff ?? 1);
@@ -154,9 +255,9 @@ function loadInputToForm(inp) {
 }
 
 function toggleTandemFields() {
-  const on = $('tandemMode').checked;
-  $('tandemFields').style.opacity = on ? '1' : '0.45';
-  $('tandemFields').style.pointerEvents = on ? 'auto' : 'none';
+  const on = currentDrive === 'cycloidal' && $('tandemMode').checked;
+  $('tandemFields').style.opacity = $('tandemMode').checked ? '1' : '0.45';
+  $('tandemFields').style.pointerEvents = $('tandemMode').checked ? 'auto' : 'none';
   $('sel2dStageWrap').style.display = on ? 'inline-flex' : 'none';
 }
 
@@ -165,6 +266,59 @@ function readFormToInput() {
     const v = parseFloat($(id).value);
     return Number.isFinite(v) ? v : fallback;
   };
+
+  if (currentDrive === 'planetary') {
+    currentInp.torqueOut_Nm = num('pl_torqueOut_Nm', 25);
+    currentInp.n1_rpm = num('pl_n1_rpm', 1500);
+    currentInp.zs = Math.max(12, Math.round(num('pl_zs', 18)));
+    currentInp.zp = Math.max(12, Math.round(num('pl_zp', 27)));
+    currentInp.np = Math.max(2, Math.round(num('pl_np', 3)));
+    currentInp.module_mm = num('pl_module_mm', 1.25);
+    currentInp.pressureAngle_deg = num('pl_pressureAngle_deg', 20);
+    currentInp.faceWidth_mm = num('pl_faceWidth_mm', 14);
+    currentInp.motorMountName = $('pl_motorMountName').value;
+    currentInp.inputShaftDia_mm = num('pl_inputShaftDia_mm', 6.35);
+    currentInp.housingWall_mm = num('pl_housingWall_mm', 6.5);
+    currentInp.housingBoltCount = Math.max(4, Math.round(num('pl_housingBoltCount', 6)));
+    currentInp.discSteelName = $('pl_discSteelName').value;
+    currentInp.shaftSteelName = $('pl_shaftSteelName').value;
+    return;
+  }
+
+  if (currentDrive === 'harmonic') {
+    currentInp.torqueOut_Nm = num('hm_torqueOut_Nm', 22);
+    currentInp.n1_rpm = num('hm_n1_rpm', 2000);
+    currentInp.zf = Math.max(40, Math.round(num('hm_zf', 100)));
+    currentInp.module_mm = num('hm_module_mm', 0.5);
+    currentInp.cupLength_mm = num('hm_cupLength_mm', 28);
+    currentInp.wallThickness_mm = num('hm_wallThickness_mm', 0.65);
+    currentInp.toothWidth_mm = num('hm_toothWidth_mm', 8.5);
+    currentInp.motorMountName = $('hm_motorMountName').value;
+    currentInp.inputShaftDia_mm = num('hm_inputShaftDia_mm', 5.0);
+    currentInp.housingWall_mm = num('hm_housingWall_mm', 6.0);
+    currentInp.housingBoltCount = Math.max(4, Math.round(num('hm_housingBoltCount', 6)));
+    currentInp.discSteelName = $('hm_discSteelName').value;
+    currentInp.shaftSteelName = $('hm_shaftSteelName').value;
+    return;
+  }
+
+  if (currentDrive === 'galaxie') {
+    currentInp.torqueOut_Nm = num('gx_torqueOut_Nm', 60);
+    currentInp.n1_rpm = num('gx_n1_rpm', 1500);
+    currentInp.nCam = parseInt($('gx_nCam').value, 10) || 2;
+    currentInp.zt = Math.max(12, Math.round(num('gx_zt', 24)));
+    currentInp.pitchRadius_mm = num('gx_pitchRadius_mm', 44);
+    currentInp.stroke_mm = num('gx_stroke_mm', 3.0);
+    currentInp.spiralAngle_deg = num('gx_spiralAngle_deg', 22);
+    currentInp.faceWidth_mm = num('gx_faceWidth_mm', 16);
+    currentInp.hollowBore_mm = num('gx_hollowBore_mm', 24);
+    currentInp.housingWall_mm = num('gx_housingWall_mm', 7.0);
+    currentInp.housingBoltCount = Math.max(4, Math.round(num('gx_housingBoltCount', 8)));
+    currentInp.discSteelName = $('gx_discSteelName').value;
+    currentInp.shaftSteelName = $('gx_shaftSteelName').value;
+    return;
+  }
+
   currentInp.torqueOut_Nm = num('torqueOut_Nm', 12);
   currentInp.n1_rpm = num('n1_rpm', 300);
   currentInp.lifeHours = num('lifeHours', 10000);
@@ -277,6 +431,7 @@ function sync3dUi() {
 
   $('btn3dXray').classList.toggle('active', viewer3d.housingXray);
   $('btn3dEdges').classList.toggle('active', viewer3d.showEdges);
+  $('btn3dArrows').classList.toggle('active', viewer3d.showIndicators);
 
   const animBtn = $('btn3dAnim');
   animBtn.classList.toggle('active', viewer3d.animating);
@@ -313,16 +468,50 @@ function sync3dUi() {
   update3dHud();
 }
 
+function switchDrive(drive) {
+  currentDrive = drive;
+  document.querySelectorAll('.drive-btn').forEach(b => b.classList.toggle('active', b.dataset.drive === drive));
+  $('sidebarCycloidal').classList.toggle('active', drive === 'cycloidal');
+  $('sidebarPlanetary').classList.toggle('active', drive === 'planetary');
+  $('sidebarHarmonic').classList.toggle('active', drive === 'harmonic');
+  $('sidebarGalaxie').classList.toggle('active', drive === 'galaxie');
+
+  populatePresetDropdown(drive);
+  update2dLayerLabels(drive);
+  const firstPreset = presetsForDrive(drive)[0];
+  loadInputToForm(firstPreset);
+  phi2d = 0;
+  zoom2d = 1.0;
+  pan2d = { x: 0, y: 0 };
+  if (viewer3d) viewer3d.phi = 0;
+  recalculate();
+}
+
 function recalculate() {
   readFormToInput();
-  currentCalc = computeDesign(currentInp);
-  currentInp = currentCalc.input;
-  if (currentInp.autoBearings) {
-    $('rollerBearingName').value = currentInp.rollerBearingName;
-    $('centerBearingName').value = currentInp.centerBearingName;
-    $('outputBearingName').value = currentInp.outputBearingName;
+  if (currentDrive === 'planetary') {
+    const res = computePlanetary(currentInp);
+    currentCalc = { input: currentInp, result: res };
+    currentAsm = buildPlanetaryAssembly(currentInp, res);
+  } else if (currentDrive === 'harmonic') {
+    const res = computeHarmonic(currentInp);
+    currentCalc = { input: currentInp, result: res };
+    currentAsm = buildHarmonicAssembly(currentInp, res);
+  } else if (currentDrive === 'galaxie') {
+    const res = computeGalaxie(currentInp);
+    currentCalc = { input: currentInp, result: res };
+    currentAsm = buildGalaxieAssembly(currentInp, res);
+  } else {
+    currentCalc = computeDesign(currentInp);
+    currentInp = currentCalc.input;
+    if (currentInp.autoBearings) {
+      $('rollerBearingName').value = currentInp.rollerBearingName;
+      $('centerBearingName').value = currentInp.centerBearingName;
+      $('outputBearingName').value = currentInp.outputBearingName;
+    }
+    currentAsm = buildAssembly(currentInp, currentCalc.result);
+    currentAsm.driveType = 'cycloidal';
   }
-  currentAsm = buildAssembly(currentInp, currentCalc.result);
 
   renderOutputs();
   if (viewer3d) viewer3d.loadAssembly(currentAsm);
@@ -332,17 +521,23 @@ function recalculate() {
 function renderOutputs() {
   const r = currentCalc.result;
   const bad = r.checks.filter(c => !c.ok).length;
+  const driveLabel = {
+    cycloidal: r.isTandem ? 'Tandem Sikloidal' : 'Sikloidal',
+    planetary: 'Planet',
+    harmonic: 'Harmonik',
+    galaxie: 'Galaxie-Tipi'
+  }[currentDrive] || '';
 
   const status = $('statusBox');
   status.className = 'status-box ' + (bad === 0 ? 'ok' : 'err');
   status.textContent = bad === 0
-    ? `ONAYLANDI — ${r.isTandem ? 'Tandem ' : ''}Tahvil ${r.totalRatio.toFixed(1)}:1 | Kasa Ø${(2 * r.housingOuterR).toFixed(1)} x ${r.totalHeight_mm.toFixed(1)} mm`
+    ? `ONAYLANDI (${driveLabel}) — Tahvil ${r.totalRatio.toFixed(1)}:1 | Kasa Ø${(2 * r.housingOuterR).toFixed(1)} x ${r.totalHeight_mm.toFixed(1)} mm`
     : `${bad} KONTROL HATALI — Kontroller sekmesini inceleyin.`;
 
   $('kpiStrip').innerHTML =
-    `<span>${r.isTandem ? 'Tandem Tahvil' : 'Tahvil'}: <b>${r.totalRatio.toFixed(1)}:1</b></span>` +
+    `<span>Mimari: <b>${driveLabel}</b></span>` +
+    `<span>Tahvil: <b>${r.totalRatio.toFixed(1)}:1</b></span>` +
     `<span>Parca: <b>${currentAsm.parts.length}</b></span>` +
-    `<span>K1: <b>${r.shorteningRatio_K1.toFixed(3)}</b></span>` +
     `<span>Kasa: <b>Ø${(2 * r.housingOuterR).toFixed(1)}×${r.totalHeight_mm.toFixed(1)} mm</b></span>`;
 
   const drawer = $('partsList');
@@ -408,16 +603,22 @@ function renderOutputs() {
   };
   addDl('00_full_assembly.stl', () => downloadBlob('00_full_assembly.stl', exportAssemblyStl(currentAsm)));
   addDl('00_full_assembly.step', () => downloadBlob('00_full_assembly.step', exportAssemblyStep(currentAsm), 'text/plain'));
-  addDl('00_assembly_2d.dxf', () => downloadBlob('00_assembly_2d.dxf', exportAssemblyDxf(currentInp, r.isTandem ? r.stage2 : r), 'text/plain'));
-  addDl('03_cycloidal_disc_1.dxf', () => downloadBlob('03_cycloidal_disc_1.dxf', exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, false), 'text/plain'));
-  if (currentInp.dualDisc) addDl('04_cycloidal_disc_2.dxf', () => downloadBlob('04_cycloidal_disc_2.dxf', exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, true), 'text/plain'));
-  if (r.isTandem) {
-    addDl('13_stage2_disc_1.dxf', () => downloadBlob('13_stage2_disc_1.dxf', exportDiscDxf(r.inp2, r.stage2, false), 'text/plain'));
-    if (currentInp.stage2DualDisc) addDl('14_stage2_disc_2.dxf', () => downloadBlob('14_stage2_disc_2.dxf', exportDiscDxf(r.inp2, r.stage2, true), 'text/plain'));
+  if (Array.isArray(currentAsm.dxfFiles)) {
+    for (const df of currentAsm.dxfFiles) {
+      addDl(df.name, () => downloadBlob(df.name, df.data, 'text/plain'));
+    }
+  } else {
+    addDl('00_assembly_2d.dxf', () => downloadBlob('00_assembly_2d.dxf', exportAssemblyDxf(currentInp, r.isTandem ? r.stage2 : r), 'text/plain'));
+    addDl('03_cycloidal_disc_1.dxf', () => downloadBlob('03_cycloidal_disc_1.dxf', exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, false), 'text/plain'));
+    if (currentInp.dualDisc) addDl('04_cycloidal_disc_2.dxf', () => downloadBlob('04_cycloidal_disc_2.dxf', exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, true), 'text/plain'));
+    if (r.isTandem) {
+      addDl('13_stage2_disc_1.dxf', () => downloadBlob('13_stage2_disc_1.dxf', exportDiscDxf(r.inp2, r.stage2, false), 'text/plain'));
+      if (currentInp.stage2DualDisc) addDl('14_stage2_disc_2.dxf', () => downloadBlob('14_stage2_disc_2.dxf', exportDiscDxf(r.inp2, r.stage2, true), 'text/plain'));
+    }
+    addDl('01_housing_base.dxf', () => downloadBlob('01_housing_base.dxf', exportHousingBaseDxf(currentInp, r.isTandem ? r.stage1 : r), 'text/plain'));
+    addDl('08_housing_cover.dxf', () => downloadBlob('08_housing_cover.dxf', exportCoverDxf(currentInp, r.isTandem ? r.stage2 : r, r.commonHousingOuterR, r.commonBoltCircleR), 'text/plain'));
+    addDl('07_output_carrier.dxf', () => downloadBlob('07_output_carrier.dxf', exportCarrierDxf(r.isTandem ? r.inp2 : currentInp, r.isTandem ? r.stage2 : r), 'text/plain'));
   }
-  addDl('01_housing_base.dxf', () => downloadBlob('01_housing_base.dxf', exportHousingBaseDxf(currentInp, r.isTandem ? r.stage1 : r), 'text/plain'));
-  addDl('08_housing_cover.dxf', () => downloadBlob('08_housing_cover.dxf', exportCoverDxf(currentInp, r.isTandem ? r.stage2 : r, r.commonHousingOuterR, r.commonBoltCircleR), 'text/plain'));
-  addDl('07_output_carrier.dxf', () => downloadBlob('07_output_carrier.dxf', exportCarrierDxf(r.isTandem ? r.inp2 : currentInp, r.isTandem ? r.stage2 : r), 'text/plain'));
   addDl('bom.csv', () => downloadBlob('bom.csv', exportBomCsv(r), 'text/csv'));
   addDl('report.txt', () => downloadBlob('report.txt', r.report, 'text/plain'));
 }
@@ -580,7 +781,6 @@ function draw2D() {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle light engineering grid
   ctx.strokeStyle = '#f1f5f9';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -590,47 +790,71 @@ function draw2D() {
 
   const r = currentCalc.result;
   const inp = currentCalc.input;
-  const outerR = r.commonHousingOuterR || r.housingOuterR;
-  const extent = outerR + 6.0;
-  const mode = r.isTandem ? $('sel2dStage').value : 's1';
+  const opts = {
+    showHousing: $('chk2dHousing').checked,
+    showDisc1: $('chk2dDisc1').checked,
+    showDisc2: $('chk2dDisc2').checked,
+    showOutPins: $('chk2dOutPins').checked,
+    showForces: $('chk2dForces').checked
+  };
 
-  const phi1 = phi2d;
-  const r1 = r.isTandem ? r.stage1 : r;
-  const rot1 = (-r1.toothDiff * phi1) / r1.zc;
+  let deg = (((phi2d * 180) / Math.PI) % 1080 + 1080) % 1080;
+  let theta1Deg = 0;
+  let thetaOutDeg = 0;
 
-  if (r.isTandem && mode === 'both') {
-    const sc = (Math.min(w * 0.48, h) * 0.42 / extent) * zoom2d;
-    const gap = Math.max(outerR * sc * 2.15, w * 0.46);
-    const cy = h * 0.5 + pan2d.y;
-    drawStage2D(ctx, inp, r1, w * 0.5 - gap * 0.5 + pan2d.x, cy, sc, phi1, `KADEME 1 (i1=${r1.stageRatio}:1)`);
-    drawStage2D(ctx, r.inp2, r.stage2, w * 0.5 + gap * 0.5 + pan2d.x, cy, sc, rot1, `KADEME 2 (i2=${r.stage2.stageRatio}:1)`);
-  } else if (r.isTandem && mode === 's2') {
-    const sc = (Math.min(w, h) * 0.44 / extent) * zoom2d;
-    drawStage2D(ctx, r.inp2, r.stage2, w * 0.5 + pan2d.x, h * 0.5 + pan2d.y, sc, rot1, `KADEME 2 (i2=${r.stage2.stageRatio}:1)`);
+  if (currentDrive === 'planetary') {
+    const out = drawPlanetary2D(ctx, inp, r, w, h, phi2d, zoom2d, pan2d, opts);
+    deg = out.phiDeg; theta1Deg = out.thetaOutDeg; thetaOutDeg = out.thetaOutDeg;
+  } else if (currentDrive === 'harmonic') {
+    const out = drawHarmonic2D(ctx, inp, r, w, h, phi2d, zoom2d, pan2d, opts);
+    deg = out.phiDeg; theta1Deg = out.thetaOutDeg; thetaOutDeg = out.thetaOutDeg;
+  } else if (currentDrive === 'galaxie') {
+    const out = drawGalaxie2D(ctx, inp, r, w, h, phi2d, zoom2d, pan2d, opts);
+    deg = out.phiDeg; theta1Deg = out.thetaOutDeg; thetaOutDeg = out.thetaOutDeg;
   } else {
-    const sc = (Math.min(w, h) * 0.44 / extent) * zoom2d;
-    drawStage2D(ctx, inp, r1, w * 0.5 + pan2d.x, h * 0.5 + pan2d.y, sc, phi1, r.isTandem ? `KADEME 1 (i1=${r1.stageRatio}:1)` : '');
+    const outerR = r.commonHousingOuterR || r.housingOuterR;
+    const extent = outerR + 6.0;
+    const mode = r.isTandem ? $('sel2dStage').value : 's1';
+    const phi1 = phi2d;
+    const r1 = r.isTandem ? r.stage1 : r;
+    const rot1 = (-r1.toothDiff * phi1) / r1.zc;
+
+    if (r.isTandem && mode === 'both') {
+      const sc = (Math.min(w * 0.48, h) * 0.42 / extent) * zoom2d;
+      const gap = Math.max(outerR * sc * 2.15, w * 0.46);
+      const cy = h * 0.5 + pan2d.y;
+      drawStage2D(ctx, inp, r1, w * 0.5 - gap * 0.5 + pan2d.x, cy, sc, phi1, `KADEME 1 (i1=${r1.stageRatio}:1)`);
+      drawStage2D(ctx, r.inp2, r.stage2, w * 0.5 + gap * 0.5 + pan2d.x, cy, sc, rot1, `KADEME 2 (i2=${r.stage2.stageRatio}:1)`);
+    } else if (r.isTandem && mode === 's2') {
+      const sc = (Math.min(w, h) * 0.44 / extent) * zoom2d;
+      drawStage2D(ctx, r.inp2, r.stage2, w * 0.5 + pan2d.x, h * 0.5 + pan2d.y, sc, rot1, `KADEME 2 (i2=${r.stage2.stageRatio}:1)`);
+    } else {
+      const sc = (Math.min(w, h) * 0.44 / extent) * zoom2d;
+      drawStage2D(ctx, inp, r1, w * 0.5 + pan2d.x, h * 0.5 + pan2d.y, sc, phi1, r.isTandem ? `KADEME 1 (i1=${r1.stageRatio}:1)` : '');
+    }
+    theta1Deg = (rot1 * 180) / Math.PI;
+    thetaOutDeg = r.isTandem ? ((-r.stage2.toothDiff * rot1) / r.stage2.zc * 180) / Math.PI : theta1Deg;
   }
 
   ctx.fillStyle = 'rgba(180, 83, 9, 0.78)';
   ctx.font = '11px Segoe UI, sans-serif';
   ctx.fillText('UYARI: Egitim ve on tasarim amaclidir; uretim/kullanim sorumlulugu kabul edilmez.', 12, 18);
 
-  const deg = (((phi1 * 180) / Math.PI) % 1080 + 1080) % 1080;
   const scrub = $('rngPhi2d');
   if (scrub && document.activeElement !== scrub) scrub.value = Math.round(deg);
   $('lblPhi2d').textContent = `${Math.round(deg)}°`;
 
-  const theta1Deg = (rot1 * 180) / Math.PI;
-  const thetaOutDeg = r.isTandem ? ((-r.stage2.toothDiff * rot1) / r.stage2.zc * 180) / Math.PI : theta1Deg;
   $('hud2d').textContent =
     `phi=${deg.toFixed(0)}° | theta1=${theta1Deg.toFixed(2)}° | theta_out=${thetaOutDeg.toFixed(2)}° | ` +
     `Tahvil=${r.totalRatio.toFixed(1)}:1 | Zoom=${zoom2d.toFixed(2)}x`;
 }
 
 function tick2d() {
+  const now = performance.now();
+  const dt = Math.min(0.05, Math.max(0.001, (now - last2dTickMs) / 1000.0));
+  last2dTickMs = now;
   if (anim2dOn) {
-    phi2d += 0.04 * speed2d * dir2d;
+    phi2d += 3.0 * speed2d * dir2d * dt;
     draw2D();
   }
   requestAnimationFrame(tick2d);
@@ -638,6 +862,10 @@ function tick2d() {
 
 function setupEvents() {
   $('btnTheme').addEventListener('click', () => applyTheme(!isDarkTheme));
+
+  document.querySelectorAll('.drive-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchDrive(btn.dataset.drive));
+  });
 
   document.querySelectorAll('.side-tabs button').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -660,15 +888,20 @@ function setupEvents() {
   });
 
   $('cboPreset').addEventListener('change', e => {
-    const p = PRESETS[e.target.value];
+    const p = presetsForDrive(currentDrive).find(x => x.key === e.target.value);
     if (p) { loadInputToForm(p); recalculate(); }
   });
 
   $('tandemMode').addEventListener('change', () => { toggleTandemFields(); recalculate(); });
 
   $('motorMountName').addEventListener('change', e => {
-    const mm = CATALOG.findMotorMount(e.target.value);
-    $('inputShaftDia_mm').value = mm.shaftDia_mm;
+    $('inputShaftDia_mm').value = CATALOG.findMotorMount(e.target.value).shaftDia_mm;
+  });
+  $('pl_motorMountName').addEventListener('change', e => {
+    $('pl_inputShaftDia_mm').value = CATALOG.findMotorMount(e.target.value).shaftDia_mm;
+  });
+  $('hm_motorMountName').addEventListener('change', e => {
+    $('hm_inputShaftDia_mm').value = CATALOG.findMotorMount(e.target.value).shaftDia_mm;
   });
 
   $('btnCalc').addEventListener('click', recalculate);
@@ -700,13 +933,16 @@ function setupEvents() {
     const entries = buildFullPackageEntries(currentAsm);
     const zipBytes = buildZip(entries);
     const r = currentCalc.result;
-    const slug = r.isTandem
-      ? `cycloreducto_tandem_${r.totalRatio.toFixed(0)}to1`
-      : `cycloreducto_Zp${r.zp}_e${r.e}_Rw${r.rw}`;
+    const slug =
+      currentDrive === 'planetary' ? `cycloreducto_planet_${r.totalRatio.toFixed(1)}to1` :
+      currentDrive === 'harmonic' ? `cycloreducto_harmonic_${r.totalRatio.toFixed(0)}to1` :
+      currentDrive === 'galaxie' ? `cycloreducto_galaxie_${r.totalRatio.toFixed(0)}to1` :
+      r.isTandem ? `cycloreducto_tandem_${r.totalRatio.toFixed(0)}to1` :
+      `cycloreducto_Zp${r.zp}_e${r.e}_Rw${r.rw}`;
     downloadBlob(`${slug}.zip`, zipBytes, 'application/zip');
   });
 
-  // 3D Animation & View Toolbar
+  // 3D Toolbar
   $('btn3dAnim').addEventListener('click', () => viewer3d?.setAnimating(!viewer3d.animating));
   $('btn3dStepBack').addEventListener('click', () => viewer3d?.stepPhi((-5 * Math.PI) / 180));
   $('btn3dStepFwd').addEventListener('click', () => viewer3d?.stepPhi((5 * Math.PI) / 180));
@@ -739,11 +975,10 @@ function setupEvents() {
     if (!viewer3d) return;
     const a = document.createElement('a');
     a.href = viewer3d.capturePng();
-    a.download = 'cycloreducto_3d.png';
+    a.download = `cycloreducto_${currentDrive}_3d.png`;
     a.click();
   });
 
-  // 3D Part Visibility, Transparency, Edges & Measure Toolbar
   $('btn3dHideSel').addEventListener('click', () => {
     const s = viewer3d?.getSelectedEntry();
     if (s) viewer3d.togglePartVisible(s.part.fileSlug);
@@ -764,6 +999,7 @@ function setupEvents() {
   $('btn3dXray').addEventListener('click', () => viewer3d?.setHousingXray(!viewer3d.housingXray));
   $('btn3dSolidAll').addEventListener('click', () => viewer3d?.resetAllOpacities());
   $('btn3dEdges').addEventListener('click', () => viewer3d?.setShowEdges(!viewer3d.showEdges));
+  $('btn3dArrows').addEventListener('click', () => viewer3d?.setShowIndicators(!viewer3d.showIndicators));
   $('btn3dMeasure').addEventListener('click', () => viewer3d?.setMeasuring(!viewer3d.measuring));
   $('chk3dSnap').addEventListener('change', e => viewer3d?.setVertexSnap(e.target.checked));
   $('btn3dClearMeas').addEventListener('click', () => viewer3d?.clearMeasurements());
@@ -779,7 +1015,7 @@ function setupEvents() {
     }
   });
 
-  // 2D Animation Control Module
+  // 2D Toolbar
   $('btn2dAnim').addEventListener('click', e => {
     anim2dOn = !anim2dOn;
     e.target.classList.toggle('active', anim2dOn);
@@ -810,7 +1046,6 @@ function setupEvents() {
     $(id).addEventListener('change', draw2D);
   }
 
-  // 2D Zoom & Pan
   const c2d = $('canvas2d');
   c2d.addEventListener('wheel', e => {
     e.preventDefault();
@@ -828,7 +1063,6 @@ function setupEvents() {
   });
   window.addEventListener('resize', draw2D);
 
-  // Disclaimer modal
   $('disclaimerText').textContent = DISCLAIMER_TR;
   $('btnShowDisclaimer').addEventListener('click', () => $('disclaimerModal').classList.add('open'));
   $('btnCloseDisclaimer').addEventListener('click', () => $('disclaimerModal').classList.remove('open'));
@@ -838,7 +1072,9 @@ function setupEvents() {
 }
 
 function init() {
-  populateSelects();
+  populateCatalogSelects();
+  populatePresetDropdown('cycloidal');
+  update2dLayerLabels('cycloidal');
   loadInputToForm(PRESETS.nema17);
   setupEvents();
 
@@ -849,6 +1085,7 @@ function init() {
   try {
     viewer3d = new Viewer3D($('viewer3dContainer'), $('measureLayer'));
     viewer3d.setTheme(savedDark);
+    viewer3d.setSpeed(Number($('rngSpeed3d').value) || 1.5);
     viewer3d.onStateChange = () => sync3dUi();
     viewer3d.onMeasureChange = () => update3dHud();
     viewer3d.onTelemetry = t => {
