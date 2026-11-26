@@ -1,6 +1,15 @@
 # CycloReducto 2.0 — Tam Montaj Sikloidal Redüktör Mühendislik ve CAD Üretim Yazılımı
 
-**CycloReducto 2.0**, tek ($k = 1$) ve ikili lob ($k = 2$) farkına sahip, tek veya 180° fazlı çift diskli **sikloidal redüktörleri** sıfırdan tasarlayan, 360° kinematik çakışma testlerinden geçiren ve **üretilebilir tam mekanik montaj** dosyalarını (STL, STEP AP214, DXF, BOM, Mühendislik Raporu) tek tıkla üreten açık kaynaklı bir Windows (.NET 8 WinForms + WPF 3B) uygulamasıdır.
+> **Canlı Web Sürümü (Kurulumsuz Tarayıcıda Dene — GitHub Pages):**  
+> **[https://iskenderozkul.github.io/cycloidal-drive/](https://iskenderozkul.github.io/cycloidal-drive/)**
+>
+> Tarayıcı üzerinden kurulum yapmadan:
+> - Tüm parametrelerle (**NEMA 17 / 23 / 34**, $Z_p, k, R_w, e$, çıkış pimleri, rulman seçimleri) sikloidal redüktör tasarlayabilir ve 360° kinematik doğrulamayı anlık çalıştırabilirsiniz.
+> - **3B Tam Montaj & Patlatma (%0–100)** görünümünü, **canlı 3B kinematik animasyonu** ve **2B kesit animasyonunu** doğrudan tarayıcıda izleyebilirsiniz.
+> - Üretilen **9 parçalı watertight `.stl`**, **ISO-10303-21 `.step`**, **katmanlı `.dxf`**, `bom.csv` ve mühendislik raporunu tek tıkla **`.zip` paketi** olarak indirebilirsiniz.
+> *(Not: GitHub Pages henüz aktif değilse repo ayarlarından `Settings → Pages → Source: GitHub Actions` veya `Deploy from a branch: main / docs` seçerek 1 dakikada yayınlayabilirsiniz.)*
+
+**CycloReducto 2.0**, tek ($k = 1$) ve ikili lob ($k = 2$) farkına sahip, tek veya 180° fazlı çift diskli **sikloidal redüktörleri** sıfırdan tasarlayan, 360° kinematik çakışma testlerinden geçiren ve **üretilebilir tam mekanik montaj** dosyalarını (STL, STEP AP214, DXF, BOM, Mühendislik Raporu) tek tıkla üreten açık kaynaklı bir Windows (.NET 8 WinForms + WPF 3B) ve HTML5 Web uygulamasıdır.
 
 Sadece diş profili çizen basit araçların aksine CycloReducto 2.0; çıkış pimi delikleri ve merkez rulman yuvaları açılmış sikloidal disklerden, motor arayüzlü (NEMA 17/23/34/özel) ve taraklı (scalloped) sabit pim cepli alt gövdeye, 180° karşıt eksantrik kamlı mile, ara bileziğe, çıkış taşıyıcıya ve üst rulman yatağı kapağına kadar **tüm 9 parçalı mekanik montajı** watertight (su geçirmez manifold) katı olarak üretir.
 
