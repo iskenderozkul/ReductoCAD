@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Multi-Architecture 3D Viewer (Cycloidal Single/Tandem, Planetary, Harmonic Elastic Cup & Galaxie Thruster Teeth)
+// CycloReducto 2.0 — Multi-Architecture 3D Viewer (Cycloidal Single/Tandem, Planetary & Strain Wave Elastic Cup)
 // Author: Dr. Iskender OZKUL (2026)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -10,9 +10,7 @@ const HOUSING_SLUGS = new Set([
   '01_planetary_housing_ring',
   '05_housing_cover',
   '05_housing_base',
-  '06_output_cover',
-  '01_galaxie_ring_housing',
-  '06_front_cover'
+  '06_output_cover'
 ]);
 
 export class Viewer3D {
@@ -835,12 +833,8 @@ export class Viewer3D {
       const thetaOut = this.phi / r.totalRatio;
       return { theta1: thetaOut, thetaOut };
     }
-    if (driveType === 'harmonic') {
+    if (driveType === 'strainwave') {
       const thetaOut = (-2.0 * this.phi) / r.zf;
-      return { theta1: thetaOut, thetaOut };
-    }
-    if (driveType === 'galaxie') {
-      const thetaOut = (-r.nCam * this.phi) / r.zt;
       return { theta1: thetaOut, thetaOut };
     }
     const r1 = r.isTandem ? r.stage1 : r;
@@ -906,8 +900,8 @@ export class Viewer3D {
       return;
     }
 
-    if (driveType === 'harmonic') {
-      const thetaOutH = (-2.0 * this.phi) / r.zf;
+    if (driveType === 'strainwave') {
+      const thetaOutS = (-2.0 * this.phi) / r.zf;
       for (const e of this.partEntries) {
         const ez = e.part.explodeZ * this.explodeFactor;
         const type = e.part.animMeta?.type;
@@ -931,39 +925,9 @@ export class Viewer3D {
             e.node.position.set(0, 0, ez);
           }
         } else if (type === 'flexspline') {
-          e.node.rotation.set(0, 0, thetaOutH);
+          e.node.rotation.set(0, 0, thetaOutS);
           e.node.position.set(0, 0, ez);
-          this._updateFlexsplineVertices(e, thetaOutH);
-        } else {
-          e.node.rotation.set(0, 0, 0);
-          e.node.position.set(e.part.assembledOffset.x, e.part.assembledOffset.y, e.part.assembledOffset.z + ez);
-        }
-      }
-      this._emitTelemetry();
-      return;
-    }
-
-    if (driveType === 'galaxie') {
-      const thetaC = (-r.nCam * this.phi) / r.zt;
-      for (const e of this.partEntries) {
-        const ez = e.part.explodeZ * this.explodeFactor;
-        const type = e.part.animMeta?.type;
-        if (type === 'polygon_cam') {
-          e.node.rotation.set(0, 0, this.phi);
-          e.node.position.set(0, 0, ez);
-        } else if (type === 'tooth_carrier') {
-          e.node.rotation.set(0, 0, thetaC);
-          e.node.position.set(0, 0, ez);
-        } else if (type === 'galaxie_teeth_array') {
-          e.node.rotation.set(0, 0, 0);
-          e.node.position.set(0, 0, 0);
-          for (const sn of e.subNodes) {
-            const m = sn.meta;
-            const psi = thetaC + m.angle0;
-            const dr = 0.5 * m.stroke * (1.0 + Math.cos(m.nCam * (psi - this.phi)));
-            sn.mesh.position.set(dr * Math.cos(psi), dr * Math.sin(psi), m.z0 + ez);
-            sn.mesh.rotation.set(0, 0, psi);
-          }
+          this._updateFlexsplineVertices(e, thetaOutS);
         } else {
           e.node.rotation.set(0, 0, 0);
           e.node.position.set(e.part.assembledOffset.x, e.part.assembledOffset.y, e.part.assembledOffset.z + ez);

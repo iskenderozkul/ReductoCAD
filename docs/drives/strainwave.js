@@ -1,5 +1,4 @@
-// CycloReducto 2.0 — Harmonic Drive (Strain Wave Gear) Solver, Elastic Cup B-Rep & 2D/3D Animator
-// Note: "Harmonic Drive" is used purely as technical literature terminology (Harmonic Drive® is a registered trademark).
+// CycloReducto 2.0 — Strain Wave Gear Solver, Elastic Cup B-Rep & 2D/3D Animator
 // Author: Dr. Iskender OZKUL (2026)
 
 import { CATALOG, DISCLAIMER_SHORT_TR, DISCLAIMER_TR } from '../engine.js';
@@ -17,11 +16,11 @@ import {
   motorBoltHoles
 } from '../cad.js';
 
-export const HARMONIC_PRESETS = {
-  harmonic50: {
-    key: 'harmonic50',
-    driveType: 'harmonic',
-    presetName: 'Harmonik Tahrik 50:1 (Zf=100, Zc=102)',
+export const STRAINWAVE_PRESETS = {
+  strainwave50: {
+    key: 'strainwave50',
+    driveType: 'strainwave',
+    presetName: 'Gerinim Dalgali 50:1 (Zf=100, Zc=102)',
     torqueOut_Nm: 22,
     n1_rpm: 2000,
     zf: 100,
@@ -37,10 +36,10 @@ export const HARMONIC_PRESETS = {
     discSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)',
     shaftSteelName: '100Cr6 (Rulman Celigi, 60 HRC)'
   },
-  harmonic80: {
-    key: 'harmonic80',
-    driveType: 'harmonic',
-    presetName: 'Yuksek Hassasiyet Harmonik 80:1 (Zf=160, Zc=162)',
+  strainwave80: {
+    key: 'strainwave80',
+    driveType: 'strainwave',
+    presetName: 'Yuksek Hassasiyet Gerinim Dalgali 80:1 (Zf=160, Zc=162)',
     torqueOut_Nm: 45,
     n1_rpm: 2000,
     zf: 160,
@@ -58,7 +57,7 @@ export const HARMONIC_PRESETS = {
   }
 };
 
-export function harmonicFlexTooth2D(zf, rPitch, ha, hf, ccw = true) {
+export function strainWaveFlexTooth2D(zf, rPitch, ha, hf, ccw = true) {
   const step = (2.0 * Math.PI) / zf;
   const rRoot = rPitch - hf;
   const rTip = rPitch + ha;
@@ -78,7 +77,7 @@ export function harmonicFlexTooth2D(zf, rPitch, ha, hf, ccw = true) {
   return ensureWinding(pts.map(p => ({ x: p.r * Math.cos(p.a), y: p.r * Math.sin(p.a) })), ccw);
 }
 
-export function harmonicCircSplineCavity2D(zc, rPitchCirc, ha, hf, ccw = false) {
+export function strainWaveCircSplineCavity2D(zc, rPitchCirc, ha, hf, ccw = false) {
   const step = (2.0 * Math.PI) / zc;
   const rInTip = rPitchCirc - 0.90 * ha;
   const rOutRoot = rPitchCirc + 1.05 * hf;
@@ -107,8 +106,8 @@ export function ellipseLoop2D(rx, ry, segs, ccw = true) {
   return pts;
 }
 
-export function computeHarmonic(rawInp) {
-  const inp = { ...HARMONIC_PRESETS.harmonic50, ...rawInp, driveType: 'harmonic' };
+export function computeStrainWave(rawInp) {
+  const inp = { ...STRAINWAVE_PRESETS.strainwave50, ...rawInp, driveType: 'strainwave' };
   let zf = Math.max(40, Math.round(inp.zf));
   if (zf % 2 !== 0) zf += 1;
   const zc = zf + 2;
@@ -155,7 +154,7 @@ export function computeHarmonic(rawInp) {
 
   const checks = [
     {
-      name: 'Harmonik Dis Sayisi (Zc - Zf = 2)',
+      name: 'Gerinim Dalgali Dis Sayisi (Zc - Zf = 2)',
       value: zc - zf,
       limit: 2,
       unit: 'dis',
@@ -171,15 +170,15 @@ export function computeHarmonic(rawInp) {
       detail: `2*w0 - (ha+hf) = ${minorClr_mm.toFixed(3)} mm (90° ekseninde tam kurtarma)`
     },
     {
-      name: 'Flexspline Yorulma Egilme Gerilmesi',
+      name: 'Esnek Kap Yorulma Egilme Gerilmesi',
       value: sigmaBend_MPa,
       limit: discSteel.sigmaAllow_MPa * 1.15,
       unit: 'MPa',
       ok: sigmaBend_MPa <= discSteel.sigmaAllow_MPa * 1.15,
-      detail: `Et= ${t}mm, w0=${w0}mm (3*E*t*w0/R0^2)`
+      detail: `t=${t}mm, w0=${w0}mm (3*E*t*w0/R0^2)`
     },
     {
-      name: 'Flexspline Burulma Kayma Gerilmesi',
+      name: 'Esnek Kap Burulma Kayma Gerilmesi',
       value: tauCup_MPa,
       limit: discSteel.tauAllow_MPa,
       unit: 'MPa',
@@ -197,9 +196,9 @@ export function computeHarmonic(rawInp) {
   ];
 
   const bom = [
-    { itemNo: 1, partName: '01 Circular Spline (Ic Disli Halka)', qty: 1, material: discSteel.name, dimensions: `Zc=${zc}, m=${m}, BCD Ø${(2 * boltCircleR).toFixed(1)}mm` },
-    { itemNo: 2, partName: '02 Flexspline Kap (Esnek Ince Disli)', qty: 1, material: discSteel.name, dimensions: `Zf=${zf}, m=${m}, t=${t}mm, L=${cupL}mm` },
-    { itemNo: 3, partName: '03 Wave Generator (Eliptik Kam)', qty: 1, material: shaftSteel.name, dimensions: `w0=${w0}mm, d_mil=${inp.inputShaftDia_mm}mm` },
+    { itemNo: 1, partName: '01 Sabit Ic Disli Halka (Circular Spline)', qty: 1, material: discSteel.name, dimensions: `Zc=${zc}, m=${m}, BCD Ø${(2 * boltCircleR).toFixed(1)}mm` },
+    { itemNo: 2, partName: '02 Esnek Disli Kap (Flexspline)', qty: 1, material: discSteel.name, dimensions: `Zf=${zf}, m=${m}, t=${t}mm, L=${cupL}mm` },
+    { itemNo: 3, partName: '03 Dalga Ureteci (Eliptik Kam)', qty: 1, material: shaftSteel.name, dimensions: `w0=${w0}mm, d_mil=${inp.inputShaftDia_mm}mm` },
     { itemNo: 4, partName: '04 Esnek Rulman & Bilyalar', qty: 1, material: '100Cr6 Ince Kesit', dimensions: `Ø${(2 * camMajorR).toFixed(1)}..Ø${(2 * rWallIn).toFixed(1)}mm` },
     { itemNo: 5, partName: '05 Motor Taban Govdesi', qty: 1, material: 'Al 7075-T6 / Celik', dimensions: `${mm.name} flans, OD=${(2 * housingOuterR).toFixed(1)}mm` },
     { itemNo: 6, partName: '06 Ust Kapak Flansi', qty: 1, material: discSteel.name, dimensions: `H=${coverT}mm` },
@@ -209,8 +208,7 @@ export function computeHarmonic(rawInp) {
   const report = [
     DISCLAIMER_SHORT_TR,
     '',
-    '=== CYCLOREDUCTO 2.0 — HARMONIK TAHRIK (STRAIN WAVE GEAR) RAPORU ===',
-    'Not: "Harmonik Tahrik / Harmonic Drive" teknik literatur adi olarak gecmektedir.',
+    '=== CYCLOREDUCTO 2.0 — GERINIM DALGALI DISLI (STRAIN WAVE GEAR) RAPORU ===',
     `Tahvil Orani i = -Zf / (Zc - Zf) = ${totalRatio.toFixed(1)}:1 (ters yon) | n2 = ${n2_rpm.toFixed(1)} rpm`,
     `Flexspline Zf=${zf}, Circular Spline Zc=${zc}, Modul m=${m}mm, Radyal Esneme w0=${w0}mm`,
     `Pitch R0=${r0.toFixed(2)}mm, Kap Kalinligi t=${t}mm, Kap Boyu L=${cupL}mm, Dis Genisligi=${toothW}mm`,
@@ -223,7 +221,7 @@ export function computeHarmonic(rawInp) {
   ].join('\n');
 
   return {
-    driveType: 'harmonic',
+    driveType: 'strainwave',
     isTandem: false,
     zf, zc, m, w0, ha, hf, t, cupL, toothW,
     totalRatio,
@@ -242,19 +240,19 @@ export function computeHarmonic(rawInp) {
   };
 }
 
-export function buildHarmonicAssembly(inp, r) {
+export function buildStrainWaveAssembly(inp, r) {
   const outerCircle = circle2D(0, 0, r.housingOuterR, 96, true);
   const casingBolts = casingBoltHoles(inp, r.housingBoltCircleR, false);
   const mBolts = motorBoltHoles(r.motorMount, false);
 
-  const flexGearProfile = harmonicFlexTooth2D(r.zf, r.r0, r.ha, r.hf, true);
-  const circCavity = harmonicCircSplineCavity2D(r.zc, r.rCircPitch, r.ha, r.hf, false);
+  const flexGearProfile = strainWaveFlexTooth2D(r.zf, r.r0, r.ha, r.hf, true);
+  const circCavity = strainWaveCircSplineCavity2D(r.zc, r.rCircPitch, r.ha, r.hf, false);
   const camOuterProfile = ellipseLoop2D(r.camMajorR, r.camMinorR, 72, true);
 
   // 01 Circular Spline
   const pCirc = {
     fileSlug: '01_circular_spline',
-    displayName: '01 Circular Spline (Ic Disli)',
+    displayName: '01 Sabit Ic Disli (Circular Spline)',
     material: r.discSteel.name,
     colorHex: 0x3f5570,
     opacity: 0.82,
@@ -269,7 +267,7 @@ export function buildHarmonicAssembly(inp, r) {
   // 02 Flexspline Cup (stacked watertight mesh + live 3D elastic deformation metadata!)
   const pFlex = {
     fileSlug: '02_flexspline_cup',
-    displayName: '02 Flexspline Kap (Esnek Disli)',
+    displayName: '02 Esnek Disli Kap (Flexspline)',
     material: r.discSteel.name,
     colorHex: 0x0284c7,
     opacity: 1.0,
@@ -291,14 +289,12 @@ export function buildHarmonicAssembly(inp, r) {
   addSideWall(pFlex, pilotHole, r.flexZ0, r.flexZ0 + flgH, false);
   addCapFace(pFlex, { outer: ensureWinding([...wallInHole], true), holes: [pilotHole] }, r.flexZ0 + flgH, true);
 
-  // Outer cylindrical skirt in 5 axial slices
   const nOutSlices = 5;
   for (let s = 0; s < nOutSlices; s++) {
     const za = r.flexZ0 + ((r.toothZ0 - r.flexZ0) * s) / nOutSlices;
     const zb = r.flexZ0 + ((r.toothZ0 - r.flexZ0) * (s + 1)) / nOutSlices;
     addSideWall(pFlex, wallOutLoop, za, zb, true);
   }
-  // Stepped collar shoulder at toothZ0 -> outer toothed rim in 2 axial slices
   addCapFace(pFlex, { outer: flexGearProfile, holes: [ensureWinding([...wallOutLoop], false)] }, r.toothZ0, true);
   const nToothSlices = 2;
   for (let s = 0; s < nToothSlices; s++) {
@@ -306,7 +302,6 @@ export function buildHarmonicAssembly(inp, r) {
     const zb = r.toothZ0 + ((r.flexZ1 - r.toothZ0) * (s + 1)) / nToothSlices;
     addSideWall(pFlex, flexGearProfile, za, zb, true);
   }
-  // Inner cup wall in 6 axial slices
   const nInSlices = 6;
   for (let s = 0; s < nInSlices; s++) {
     const za = r.flexZ0 + flgH + ((r.flexZ1 - (r.flexZ0 + flgH)) * s) / nInSlices;
@@ -318,7 +313,7 @@ export function buildHarmonicAssembly(inp, r) {
   // 03 Wave Generator Elliptical Cam (single watertight stepped shell)
   const pCam = {
     fileSlug: '03_wave_generator_cam',
-    displayName: '03 Wave Generator (Eliptik Kam)',
+    displayName: '03 Dalga Ureteci (Eliptik Kam)',
     material: r.shaftSteel.name,
     colorHex: 0xd97706,
     opacity: 1.0,
@@ -338,10 +333,10 @@ export function buildHarmonicAssembly(inp, r) {
   addSideWall(pCam, camOuterProfile, r.toothZ0, r.flexZ1, true);
   addCapFace(pCam, { outer: camOuterProfile, holes: [boreLoop] }, r.flexZ1, true);
 
-  // 04 Flex Bearing Balls around elliptical track (subParts orbit tangentially along rotating ellipse)
+  // 04 Flex Bearing Balls around elliptical track
   const pBalls = {
     fileSlug: '04_wave_gen_bearing',
-    displayName: '04 Wave Gen Esnek Rulman Bilyalari',
+    displayName: '04 Esnek Rulman Bilyalari',
     material: '100Cr6 Celik',
     colorHex: 0x94a3b8,
     opacity: 0.95,
@@ -436,7 +431,7 @@ export function buildHarmonicAssembly(inp, r) {
   dxfWave.push('0\nENDSEC\n0\nEOF\n');
 
   return {
-    driveType: 'harmonic',
+    driveType: 'strainwave',
     input: inp,
     result: r,
     parts: [pBase, pCirc, pFlex, pBalls, pCam, pCover],
@@ -448,7 +443,7 @@ export function buildHarmonicAssembly(inp, r) {
   };
 }
 
-export function drawHarmonic2D(ctx, inp, r, w, h, phi, zoom, pan, opts) {
+export function drawStrainWave2D(ctx, inp, r, w, h, phi, zoom, pan, opts) {
   const cx = w * 0.5 + pan.x;
   const cy = h * 0.5 + pan.y;
   const sc = (Math.min(w, h) * 0.43 / (r.housingOuterR + 6)) * zoom;
@@ -462,7 +457,7 @@ export function drawHarmonic2D(ctx, inp, r, w, h, phi, zoom, pan, opts) {
     ctx.arc(cx, cy, r.housingOuterR * sc, 0, 2 * Math.PI);
     ctx.stroke();
 
-    const circ = harmonicCircSplineCavity2D(r.zc, r.rCircPitch, r.ha, r.hf, false);
+    const circ = strainWaveCircSplineCavity2D(r.zc, r.rCircPitch, r.ha, r.hf, false);
     ctx.beginPath();
     circ.forEach((p, idx) => {
       const [px, py] = tx(p.x, p.y);
@@ -503,7 +498,6 @@ export function drawHarmonic2D(ctx, inp, r, w, h, phi, zoom, pan, opts) {
     ctx.fill();
     ctx.stroke();
 
-    // Inner flexspline wall contour
     ctx.strokeStyle = '#0284c7';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -533,7 +527,6 @@ export function drawHarmonic2D(ctx, inp, r, w, h, phi, zoom, pan, opts) {
     ctx.fill();
     ctx.stroke();
 
-    // Major-axis bar
     const [mx0, my0] = tx(-r.camMajorR * cp, -r.camMajorR * sp);
     const [mx1, my1] = tx(r.camMajorR * cp, r.camMajorR * sp);
     ctx.strokeStyle = '#ea580c';

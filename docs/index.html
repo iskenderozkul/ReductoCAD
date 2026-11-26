@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CycloReducto 2.0 Web — Sikloidal, Planet, Harmonik &amp; Galaxie-Tipi CAD</title>
+  <title>CycloReducto 2.0 Web — Sikloidal, Planet &amp; Gerinim Dalgali Disli CAD</title>
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">
   {
@@ -35,8 +35,7 @@
     <span class="drive-bar-label">Mimari Secimi:</span>
     <button class="drive-btn active" data-drive="cycloidal">1. Sikloidal (Tek / Tandem)</button>
     <button class="drive-btn" data-drive="planetary">2. Planet Reduktor</button>
-    <button class="drive-btn" data-drive="harmonic">3. Harmonik Tahrik (Harmonic)</button>
-    <button class="drive-btn" data-drive="galaxie">4. Dinamik Itmeli Disli (Galaxie-Tipi)</button>
+    <button class="drive-btn" data-drive="strainwave">3. Gerinim Dalgali Disli (Strain Wave)</button>
   </nav>
 
   <main class="workspace">
@@ -155,56 +154,27 @@
         </div>
       </div>
 
-      <!-- 3. HARMONIC DRIVE SIDEBAR -->
-      <div id="sidebarHarmonic" class="arch-sidebar">
+      <!-- 3. STRAIN WAVE GEAR SIDEBAR -->
+      <div id="sidebarStrainWave" class="arch-sidebar">
         <div class="side-body">
-          <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="hm_torqueOut_Nm" type="number" step="1" min="1"></div>
-          <div class="field-row"><label>Giris Devri n1 [rpm]</label><input id="hm_n1_rpm" type="number" step="50" min="10"></div>
-          <div class="field-row"><label>Flexspline Dis Zf (cift)</label><input id="hm_zf" type="number" step="2" min="40" max="240"></div>
-          <div class="field-row"><label>Dis Modulu m [mm]</label><input id="hm_module_mm" type="number" step="0.05" min="0.25" max="2"></div>
-          <div class="field-row"><label>Flexspline Kap Boyu L [mm]</label><input id="hm_cupLength_mm" type="number" step="1" min="16"></div>
-          <div class="field-row"><label>Kap Et Kalinligi t [mm]</label><input id="hm_wallThickness_mm" type="number" step="0.05" min="0.35" max="3"></div>
-          <div class="field-row"><label>Disli Yuz Genisligi [mm]</label><input id="hm_toothWidth_mm" type="number" step="0.5" min="4"></div>
-          <div class="field-row"><label>Motor Arayuzu</label><select id="hm_motorMountName"></select></div>
-          <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="hm_inputShaftDia_mm" type="number" step="0.5" min="3"></div>
-          <div class="field-row"><label>Kasa Et Payi [mm]</label><input id="hm_housingWall_mm" type="number" step="0.5" min="3"></div>
-          <div class="field-row"><label>Kasa Civata Adedi</label><input id="hm_housingBoltCount" type="number" step="1" min="4"></div>
-          <div class="field-col"><label>Flexspline &amp; Cember Malzemesi</label><select id="hm_discSteelName"></select></div>
-          <div class="field-col"><label>Wave Generator Kam Malzemesi</label><select id="hm_shaftSteelName"></select></div>
+          <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="sw_torqueOut_Nm" type="number" step="1" min="1"></div>
+          <div class="field-row"><label>Giris Devri n1 [rpm]</label><input id="sw_n1_rpm" type="number" step="50" min="10"></div>
+          <div class="field-row"><label>Esnek Dis Sayisi Zf (cift)</label><input id="sw_zf" type="number" step="2" min="40" max="240"></div>
+          <div class="field-row"><label>Dis Modulu m [mm]</label><input id="sw_module_mm" type="number" step="0.05" min="0.25" max="2"></div>
+          <div class="field-row"><label>Esnek Kap Boyu L [mm]</label><input id="sw_cupLength_mm" type="number" step="1" min="16"></div>
+          <div class="field-row"><label>Kap Et Kalinligi t [mm]</label><input id="sw_wallThickness_mm" type="number" step="0.05" min="0.35" max="3"></div>
+          <div class="field-row"><label>Disli Yuz Genisligi [mm]</label><input id="sw_toothWidth_mm" type="number" step="0.5" min="4"></div>
+          <div class="field-row"><label>Motor Arayuzu</label><select id="sw_motorMountName"></select></div>
+          <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="sw_inputShaftDia_mm" type="number" step="0.5" min="3"></div>
+          <div class="field-row"><label>Kasa Et Payi [mm]</label><input id="sw_housingWall_mm" type="number" step="0.5" min="3"></div>
+          <div class="field-row"><label>Kasa Civata Adedi</label><input id="sw_housingBoltCount" type="number" step="1" min="4"></div>
+          <div class="field-col"><label>Esnek Kap &amp; Cember Malzemesi</label><select id="sw_discSteelName"></select></div>
+          <div class="field-col"><label>Dalga Ureteci Kam Malzemesi</label><select id="sw_shaftSteelName"></select></div>
           <div class="arch-note">
-            <b>Harmonik Tahrik (Strain Wave Gear):</b><br>
-            • Sabit Circular Spline: <code>Zc = Zf + 2</code><br>
+            <b>Gerinim Dalgali Disli (Strain Wave Gear):</b><br>
+            • Sabit Ic Disli Halka: <code>Zc = Zf + 2</code><br>
             • Tahvil: <code>i = -Zf / 2</code> (ters yon)<br>
-            • 3B gorunumde Flexspline kap canli elastik eliptik deformasyon gosterir. ("Harmonic Drive®" teknik literatur referansidir.)
-          </div>
-        </div>
-      </div>
-
-      <!-- 4. GALAXIE-TYPE DYNAMIC THRUSTED-TOOTH SIDEBAR -->
-      <div id="sidebarGalaxie" class="arch-sidebar">
-        <div class="side-body">
-          <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="gx_torqueOut_Nm" type="number" step="2" min="2"></div>
-          <div class="field-row"><label>Giris Devri n1 [rpm]</label><input id="gx_n1_rpm" type="number" step="50" min="10"></div>
-          <div class="field-row">
-            <label>Poligon Kam Sayisi N_cam</label>
-            <select id="gx_nCam"><option value="2">2-Kam Poligon</option><option value="3">3-Kam Poligon</option></select>
-          </div>
-          <div class="field-row"><label>Tekil Dis Adedi Zt</label><input id="gx_zt" type="number" step="1" min="12" max="72"></div>
-          <div class="field-row"><label>Dis Pitch Yaricapi Rp [mm]</label><input id="gx_pitchRadius_mm" type="number" step="1" min="24"></div>
-          <div class="field-row"><label>Radyal Itme Stroku [mm]</label><input id="gx_stroke_mm" type="number" step="0.1" min="1.2" max="6"></div>
-          <div class="field-row"><label>Log. Spiral Acisi β [°]</label><input id="gx_spiralAngle_deg" type="number" step="1" min="10" max="35"></div>
-          <div class="field-row"><label>Dis Yuz Genisligi b [mm]</label><input id="gx_faceWidth_mm" type="number" step="1" min="6"></div>
-          <div class="field-row"><label>Oyuk Mil Ic Capi [mm]</label><input id="gx_hollowBore_mm" type="number" step="1" min="8"></div>
-          <div class="field-row"><label>Kasa Et Payi [mm]</label><input id="gx_housingWall_mm" type="number" step="0.5" min="4"></div>
-          <div class="field-row"><label>Kasa Civata Adedi</label><input id="gx_housingBoltCount" type="number" step="1" min="4"></div>
-          <div class="field-col"><label>Cember &amp; Govde Malzemesi</label><select id="gx_discSteelName"></select></div>
-          <div class="field-col"><label>Poligon Kam &amp; Tekil Dis Malzemesi</label><select id="gx_shaftSteelName"></select></div>
-          <div class="arch-note">
-            <b>Dinamik Itmeli Tekil Disli Sistem:</b><br>
-            • Sabit Spiral Halka: <code>Zr = Zt + N_cam</code><br>
-            • Tahvil: <code>i = Zt / N_cam</code> (ters yon)<br>
-            • Her tekil dis kendi kilavuzunda radyal hareket ederek logaritmik spiral yuzeyle temas kurar.<br>
-            • <i>Teknik literatur referansi: "Dynamic Thrusted-Tooth Gearing" / WITTENSTEIN Galaxie®.</i>
+            • 3B gorunumde esnek disli kap (Flexspline) canli elastik eliptik deformasyon gosterir.
           </div>
         </div>
       </div>

@@ -1,25 +1,24 @@
-# CycloReducto 2.0 — 4 Mimarili Hassas Redüktör Mühendislik ve CAD Yazılımı
-*(Sikloidal Tek/Tandem • Planet Redüktör • Harmonik Tahrik • Dinamik İtmeli Tekil Dişli / Galaxie-Tipi)*
+# CycloReducto 2.0 — 3 Mimarili Hassas Redüktör Mühendislik ve CAD Yazılımı
+*(Sikloidal Tek/Tandem • Planet Redüktör • Gerinim Dalgalı Dişli / Strain Wave Gear)*
 
 > [!CAUTION]
 > **YASAL UYARI VE SORUMLULUK REDDİ (DISCLAIMER):**  
 > Bu yazılım, web simülasyonu, hesaplamalar, 2B/3B animasyonlar ve dışa aktarılan tüm CAD/üretim dosyaları (`.stl`, `.step`, `.dxf`, `bom.csv`, mühendislik raporları) **yalnızca eğitim, araştırma ve ön tasarım amaçlıdır**.  
 > Analitik modeller gerçek üretim toleranslarını, ısıl işlem kalitesini, yağlama koşullarını, dinamik darbe yüklerini ve montaj hatalarını kapsamaz. Bu yazılımın veya çıktılarının kullanılması, üretilmesi ya da herhangi bir sistemde uygulanması sonucunda doğabilecek **hiçbir mekanik arıza, iş kazası, maddi zarar veya kayıptan yazar ve katkı sağlayanlar sorumlu tutulamaz**. Nihai mühendislik doğrulaması ve tüm sorumluluk kullanıcıya aittir.
 >
-> *NO WARRANTY / NO LIABILITY: Provided "AS IS" for educational and preliminary design purposes only. The author assumes zero liability for manufacturing defects, mechanical failures, injuries, or damages resulting from the use of this software or its generated CAD outputs. "Harmonic Drive®" and "WITTENSTEIN Galaxie®" are registered trademarks of their respective owners and are cited purely as technical literature references.*
+> *NO WARRANTY / NO LIABILITY: Provided "AS IS" for educational and preliminary design purposes only. The author assumes zero liability for manufacturing defects, mechanical failures, injuries, or damages resulting from the use of this software or its generated CAD outputs.*
 
 ---
 
 > **Canlı Web Sürümü (Kurulumsuz Tarayıcıda Dene — GitHub Pages):**  
 > **[https://iskenderozkul.github.io/cycloidal-drive/](https://iskenderozkul.github.io/cycloidal-drive/)**
 >
-> Tarayıcı üzerinden kurulum yapmadan **4 farklı hassas redüktör mimarisini** tasarlayabilir, **canlı 2B/3B animasyon** ile çalıştırabilir, **`📏 Olcu Al`** / **`Sakla`** / **`Seffaf Yap`** araçlarını kullanabilir ve watertight `.stl`, ISO-10303-21 `.step`, `.dxf`, `bom.csv` + raporu tek tıkla **`.zip` paketi** olarak indirebilirsiniz.
+> Tarayıcı üzerinden kurulum yapmadan **3 temel hassas redüktör mimarisini** tasarlayabilir, **canlı 2B/3B animasyon** ile çalıştırabilir, **`📏 Olcu Al`** / **`Sakla`** / **`Seffaf Yap`** araçlarını kullanabilir ve watertight `.stl`, ISO-10303-21 `.step`, `.dxf`, `bom.csv` + raporu tek tıkla **`.zip` paketi** olarak indirebilirsiniz.
 
-**CycloReducto 2.0**, 4 temel hassas güç aktarım mimarisini tek platformda birleştiren açık kaynaklı bir Web (HTML5/Three.js) ve Masaüstü (.NET 8) mühendislik & B-Rep CAD üretim paketidir:
+**CycloReducto 2.0**, kamuya açık temel kinematik ilkelere dayanan 3 hassas güç aktarım mimarisini tek platformda birleştiren açık kaynaklı bir Web (HTML5/Three.js) ve Masaüstü (.NET 8) mühendislik & B-Rep CAD üretim paketidir:
 1. **Sikloidal Redüktör (Tek Kademe & 2 Kademeli Tandem):** $k = 1 / k = 2$, tek/çift disk (180° faz) ve 15 parçalı Tandem montaj.
 2. **Planet Redüktör (`docs/drives/planetary.js`):** Gerçek involüt güneş ($Z_s$), yörünge + kendi ekseninde dönen planetler ($Z_p \times N_p$), sabit iç çember dişli ($Z_r$) ve taşıyıcı (*eşeksenlilik ve montaj faz kontrolleriyle*).
-3. **Harmonik Tahrik / Strain Wave Gear (`docs/drives/harmonic.js`):** Eliptik *Wave Generator*, dönen esnek bilyalar, **canlı 3B elastik eliptik deformasyona uğrayan Flexspline kap** ($Z_f$) ve *Circular Spline* ($Z_c = Z_f + 2$).
-4. **Dinamik İtmeli Tekil Dişli Sistem / Galaxie-Tipi (`docs/drives/galaxie.js`):** Oyuk milli 2-kam veya 3-kam poligon giriş, esnek iğne rulman kuşağı, kanallı kinematik diş taşıyıcı, radyal olarak bağımsız hareket eden logaritmik spiral tekil dişler ($Z_t$) ve eşlenik logaritmik spiral sabit iç halka ($Z_r = Z_t + N_{\text{cam}}$). *(Teknik literatür referansı: "Dynamic Thrusted-Tooth Gearing" / WITTENSTEIN Galaxie®.)*
+3. **Gerinim Dalgalı Dişli / Strain Wave Gear (`docs/drives/strainwave.js`):** Eliptik dalga üreteci (*Wave Generator*), eliptik yörüngede dönen esnek rulman bilyaları, **canlı 3B elastik eliptik deformasyona uğrayan esnek dişli kap** ($Z_f$) ve sabit iç dişli halka ($Z_c = Z_f + 2$).
 
 ---
 

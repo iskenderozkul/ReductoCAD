@@ -16,8 +16,7 @@ import {
   scallopedRing2D
 } from './cad.js';
 import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js';
-import { HARMONIC_PRESETS, buildHarmonicAssembly, computeHarmonic, drawHarmonic2D } from './drives/harmonic.js';
-import { GALAXIE_PRESETS, buildGalaxieAssembly, computeGalaxie, drawGalaxie2D } from './drives/galaxie.js';
+import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js';
 import { Viewer3D } from './viewer3d.js';
 
 const $ = id => document.getElementById(id);
@@ -43,8 +42,7 @@ let last2dTickMs = performance.now();
 
 function presetsForDrive(drive) {
   if (drive === 'planetary') return Object.values(PLANETARY_PRESETS);
-  if (drive === 'harmonic') return Object.values(HARMONIC_PRESETS);
-  if (drive === 'galaxie') return Object.values(GALAXIE_PRESETS);
+  if (drive === 'strainwave') return Object.values(STRAINWAVE_PRESETS);
   return Object.values(PRESETS);
 }
 
@@ -73,8 +71,7 @@ function populateCatalogSelects() {
   for (const id of [
     'discSteelName', 'shaftSteelName',
     'pl_discSteelName', 'pl_shaftSteelName',
-    'hm_discSteelName', 'hm_shaftSteelName',
-    'gx_discSteelName', 'gx_shaftSteelName'
+    'sw_discSteelName', 'sw_shaftSteelName'
   ]) {
     const sel = $(id);
     for (const m of CATALOG.materials) {
@@ -85,7 +82,7 @@ function populateCatalogSelects() {
     }
   }
 
-  for (const id of ['motorMountName', 'pl_motorMountName', 'hm_motorMountName']) {
+  for (const id of ['motorMountName', 'pl_motorMountName', 'sw_motorMountName']) {
     const sel = $(id);
     for (const mm of CATALOG.motorMounts) {
       const opt = document.createElement('option');
@@ -126,16 +123,11 @@ function update2dLayerLabels(drive) {
     $('lbl2dLayer2').textContent = 'Gunes Disli (Sun)';
     $('lbl2dLayer3').textContent = 'Planet Disliler';
     $('lbl2dLayer4').textContent = 'Tasiyici Yorunge';
-  } else if (drive === 'harmonic') {
+  } else if (drive === 'strainwave') {
     $('lbl2dLayer1').textContent = 'Circular Spline';
     $('lbl2dLayer2').textContent = 'Flexspline (Esnek)';
-    $('lbl2dLayer3').textContent = 'Wave Generator & Bilya';
+    $('lbl2dLayer3').textContent = 'Dalga Ureteci & Bilya';
     $('lbl2dLayer4').textContent = 'Kontur Referansi';
-  } else if (drive === 'galaxie') {
-    $('lbl2dLayer1').textContent = 'Log. Spiral Cember';
-    $('lbl2dLayer2').textContent = 'Poligon Kam & Igne';
-    $('lbl2dLayer3').textContent = 'Bagimsiz Dinamik Disler';
-    $('lbl2dLayer4').textContent = 'Tasiyici Kilavuzlari';
   } else {
     $('lbl2dLayer1').textContent = 'Kasa & Pimler';
     $('lbl2dLayer2').textContent = 'Disk 1';
@@ -165,38 +157,20 @@ function loadInputToForm(inp) {
     return;
   }
 
-  if (currentDrive === 'harmonic') {
-    $('hm_torqueOut_Nm').value = inp.torqueOut_Nm;
-    $('hm_n1_rpm').value = inp.n1_rpm;
-    $('hm_zf').value = inp.zf;
-    $('hm_module_mm').value = inp.module_mm;
-    $('hm_cupLength_mm').value = inp.cupLength_mm;
-    $('hm_wallThickness_mm').value = inp.wallThickness_mm;
-    $('hm_toothWidth_mm').value = inp.toothWidth_mm;
-    $('hm_motorMountName').value = inp.motorMountName;
-    $('hm_inputShaftDia_mm').value = inp.inputShaftDia_mm;
-    $('hm_housingWall_mm').value = inp.housingWall_mm;
-    $('hm_housingBoltCount').value = inp.housingBoltCount;
-    $('hm_discSteelName').value = inp.discSteelName;
-    $('hm_shaftSteelName').value = inp.shaftSteelName;
-    $('sel2dStageWrap').style.display = 'none';
-    return;
-  }
-
-  if (currentDrive === 'galaxie') {
-    $('gx_torqueOut_Nm').value = inp.torqueOut_Nm;
-    $('gx_n1_rpm').value = inp.n1_rpm;
-    $('gx_nCam').value = String(inp.nCam);
-    $('gx_zt').value = inp.zt;
-    $('gx_pitchRadius_mm').value = inp.pitchRadius_mm;
-    $('gx_stroke_mm').value = inp.stroke_mm;
-    $('gx_spiralAngle_deg').value = inp.spiralAngle_deg;
-    $('gx_faceWidth_mm').value = inp.faceWidth_mm;
-    $('gx_hollowBore_mm').value = inp.hollowBore_mm;
-    $('gx_housingWall_mm').value = inp.housingWall_mm;
-    $('gx_housingBoltCount').value = inp.housingBoltCount;
-    $('gx_discSteelName').value = inp.discSteelName;
-    $('gx_shaftSteelName').value = inp.shaftSteelName;
+  if (currentDrive === 'strainwave') {
+    $('sw_torqueOut_Nm').value = inp.torqueOut_Nm;
+    $('sw_n1_rpm').value = inp.n1_rpm;
+    $('sw_zf').value = inp.zf;
+    $('sw_module_mm').value = inp.module_mm;
+    $('sw_cupLength_mm').value = inp.cupLength_mm;
+    $('sw_wallThickness_mm').value = inp.wallThickness_mm;
+    $('sw_toothWidth_mm').value = inp.toothWidth_mm;
+    $('sw_motorMountName').value = inp.motorMountName;
+    $('sw_inputShaftDia_mm').value = inp.inputShaftDia_mm;
+    $('sw_housingWall_mm').value = inp.housingWall_mm;
+    $('sw_housingBoltCount').value = inp.housingBoltCount;
+    $('sw_discSteelName').value = inp.discSteelName;
+    $('sw_shaftSteelName').value = inp.shaftSteelName;
     $('sel2dStageWrap').style.display = 'none';
     return;
   }
@@ -285,37 +259,20 @@ function readFormToInput() {
     return;
   }
 
-  if (currentDrive === 'harmonic') {
-    currentInp.torqueOut_Nm = num('hm_torqueOut_Nm', 22);
-    currentInp.n1_rpm = num('hm_n1_rpm', 2000);
-    currentInp.zf = Math.max(40, Math.round(num('hm_zf', 100)));
-    currentInp.module_mm = num('hm_module_mm', 0.5);
-    currentInp.cupLength_mm = num('hm_cupLength_mm', 28);
-    currentInp.wallThickness_mm = num('hm_wallThickness_mm', 0.65);
-    currentInp.toothWidth_mm = num('hm_toothWidth_mm', 8.5);
-    currentInp.motorMountName = $('hm_motorMountName').value;
-    currentInp.inputShaftDia_mm = num('hm_inputShaftDia_mm', 5.0);
-    currentInp.housingWall_mm = num('hm_housingWall_mm', 6.0);
-    currentInp.housingBoltCount = Math.max(4, Math.round(num('hm_housingBoltCount', 6)));
-    currentInp.discSteelName = $('hm_discSteelName').value;
-    currentInp.shaftSteelName = $('hm_shaftSteelName').value;
-    return;
-  }
-
-  if (currentDrive === 'galaxie') {
-    currentInp.torqueOut_Nm = num('gx_torqueOut_Nm', 60);
-    currentInp.n1_rpm = num('gx_n1_rpm', 1500);
-    currentInp.nCam = parseInt($('gx_nCam').value, 10) || 2;
-    currentInp.zt = Math.max(12, Math.round(num('gx_zt', 24)));
-    currentInp.pitchRadius_mm = num('gx_pitchRadius_mm', 44);
-    currentInp.stroke_mm = num('gx_stroke_mm', 3.0);
-    currentInp.spiralAngle_deg = num('gx_spiralAngle_deg', 22);
-    currentInp.faceWidth_mm = num('gx_faceWidth_mm', 16);
-    currentInp.hollowBore_mm = num('gx_hollowBore_mm', 24);
-    currentInp.housingWall_mm = num('gx_housingWall_mm', 7.0);
-    currentInp.housingBoltCount = Math.max(4, Math.round(num('gx_housingBoltCount', 8)));
-    currentInp.discSteelName = $('gx_discSteelName').value;
-    currentInp.shaftSteelName = $('gx_shaftSteelName').value;
+  if (currentDrive === 'strainwave') {
+    currentInp.torqueOut_Nm = num('sw_torqueOut_Nm', 22);
+    currentInp.n1_rpm = num('sw_n1_rpm', 2000);
+    currentInp.zf = Math.max(40, Math.round(num('sw_zf', 100)));
+    currentInp.module_mm = num('sw_module_mm', 0.5);
+    currentInp.cupLength_mm = num('sw_cupLength_mm', 28);
+    currentInp.wallThickness_mm = num('sw_wallThickness_mm', 0.65);
+    currentInp.toothWidth_mm = num('sw_toothWidth_mm', 8.5);
+    currentInp.motorMountName = $('sw_motorMountName').value;
+    currentInp.inputShaftDia_mm = num('sw_inputShaftDia_mm', 5.0);
+    currentInp.housingWall_mm = num('sw_housingWall_mm', 6.0);
+    currentInp.housingBoltCount = Math.max(4, Math.round(num('sw_housingBoltCount', 6)));
+    currentInp.discSteelName = $('sw_discSteelName').value;
+    currentInp.shaftSteelName = $('sw_shaftSteelName').value;
     return;
   }
 
@@ -473,8 +430,7 @@ function switchDrive(drive) {
   document.querySelectorAll('.drive-btn').forEach(b => b.classList.toggle('active', b.dataset.drive === drive));
   $('sidebarCycloidal').classList.toggle('active', drive === 'cycloidal');
   $('sidebarPlanetary').classList.toggle('active', drive === 'planetary');
-  $('sidebarHarmonic').classList.toggle('active', drive === 'harmonic');
-  $('sidebarGalaxie').classList.toggle('active', drive === 'galaxie');
+  $('sidebarStrainWave').classList.toggle('active', drive === 'strainwave');
 
   populatePresetDropdown(drive);
   update2dLayerLabels(drive);
@@ -493,14 +449,10 @@ function recalculate() {
     const res = computePlanetary(currentInp);
     currentCalc = { input: currentInp, result: res };
     currentAsm = buildPlanetaryAssembly(currentInp, res);
-  } else if (currentDrive === 'harmonic') {
-    const res = computeHarmonic(currentInp);
+  } else if (currentDrive === 'strainwave') {
+    const res = computeStrainWave(currentInp);
     currentCalc = { input: currentInp, result: res };
-    currentAsm = buildHarmonicAssembly(currentInp, res);
-  } else if (currentDrive === 'galaxie') {
-    const res = computeGalaxie(currentInp);
-    currentCalc = { input: currentInp, result: res };
-    currentAsm = buildGalaxieAssembly(currentInp, res);
+    currentAsm = buildStrainWaveAssembly(currentInp, res);
   } else {
     currentCalc = computeDesign(currentInp);
     currentInp = currentCalc.input;
@@ -524,8 +476,7 @@ function renderOutputs() {
   const driveLabel = {
     cycloidal: r.isTandem ? 'Tandem Sikloidal' : 'Sikloidal',
     planetary: 'Planet',
-    harmonic: 'Harmonik',
-    galaxie: 'Galaxie-Tipi'
+    strainwave: 'Gerinim Dalgali'
   }[currentDrive] || '';
 
   const status = $('statusBox');
@@ -805,11 +756,8 @@ function draw2D() {
   if (currentDrive === 'planetary') {
     const out = drawPlanetary2D(ctx, inp, r, w, h, phi2d, zoom2d, pan2d, opts);
     deg = out.phiDeg; theta1Deg = out.thetaOutDeg; thetaOutDeg = out.thetaOutDeg;
-  } else if (currentDrive === 'harmonic') {
-    const out = drawHarmonic2D(ctx, inp, r, w, h, phi2d, zoom2d, pan2d, opts);
-    deg = out.phiDeg; theta1Deg = out.thetaOutDeg; thetaOutDeg = out.thetaOutDeg;
-  } else if (currentDrive === 'galaxie') {
-    const out = drawGalaxie2D(ctx, inp, r, w, h, phi2d, zoom2d, pan2d, opts);
+  } else if (currentDrive === 'strainwave') {
+    const out = drawStrainWave2D(ctx, inp, r, w, h, phi2d, zoom2d, pan2d, opts);
     deg = out.phiDeg; theta1Deg = out.thetaOutDeg; thetaOutDeg = out.thetaOutDeg;
   } else {
     const outerR = r.commonHousingOuterR || r.housingOuterR;
@@ -900,8 +848,8 @@ function setupEvents() {
   $('pl_motorMountName').addEventListener('change', e => {
     $('pl_inputShaftDia_mm').value = CATALOG.findMotorMount(e.target.value).shaftDia_mm;
   });
-  $('hm_motorMountName').addEventListener('change', e => {
-    $('hm_inputShaftDia_mm').value = CATALOG.findMotorMount(e.target.value).shaftDia_mm;
+  $('sw_motorMountName').addEventListener('change', e => {
+    $('sw_inputShaftDia_mm').value = CATALOG.findMotorMount(e.target.value).shaftDia_mm;
   });
 
   $('btnCalc').addEventListener('click', recalculate);
@@ -935,8 +883,7 @@ function setupEvents() {
     const r = currentCalc.result;
     const slug =
       currentDrive === 'planetary' ? `cycloreducto_planet_${r.totalRatio.toFixed(1)}to1` :
-      currentDrive === 'harmonic' ? `cycloreducto_harmonic_${r.totalRatio.toFixed(0)}to1` :
-      currentDrive === 'galaxie' ? `cycloreducto_galaxie_${r.totalRatio.toFixed(0)}to1` :
+      currentDrive === 'strainwave' ? `cycloreducto_strainwave_${r.totalRatio.toFixed(0)}to1` :
       r.isTandem ? `cycloreducto_tandem_${r.totalRatio.toFixed(0)}to1` :
       `cycloreducto_Zp${r.zp}_e${r.e}_Rw${r.rw}`;
     downloadBlob(`${slug}.zip`, zipBytes, 'application/zip');
