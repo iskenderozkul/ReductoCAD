@@ -44,9 +44,12 @@ public class Viewer3DForm : Form
     Assembly3D? currentAsm;
     double explodeFactor;
     double phi;
+    double speedMult = 1.0;
+    int animDir = 1;
     bool housingXray;
     readonly System.Windows.Forms.Timer animTimer = new() { Interval = 30 };
-    readonly TrackBar trkExplode = new() { Minimum = 0, Maximum = 100, Value = 0, Width = 140, Height = 24, TickStyle = TickStyle.None };
+    readonly TrackBar trkExplode = new() { Minimum = 0, Maximum = 100, Value = 0, Width = 120, Height = 24, TickStyle = TickStyle.None };
+    readonly TrackBar trkSpeed = new() { Minimum = 1, Maximum = 40, Value = 10, Width = 80, Height = 24, TickStyle = TickStyle.None };
 
     M3D.Point3D target = new(0, 0, 0);
     double az = 0.85, el = 0.55, dist = 250;
@@ -80,6 +83,8 @@ public class Viewer3DForm : Form
         var bDel = B("Sil");
         var bXray = B("Kasa Saydam"); bXray.CheckOnClick = true;
         var bAnim = B("▶ 3D Calistir"); bAnim.CheckOnClick = true;
+        var bDir = B("Yon: CCW");
+        var bReset = B("⟲ 0°");
         var bMeas = B("Olcu Al"); bMeas.CheckOnClick = true;
         var bClr = B("Olcu Temizle");
         var bPng = B("PNG Kaydet");
@@ -93,15 +98,28 @@ public class Viewer3DForm : Form
 
         var lblExp = new ToolStripLabel("Patlatma:");
         var hostExp = new ToolStripControlHost(trkExplode);
+        var lblSpd = new ToolStripLabel("Hiz:");
+        var hostSpd = new ToolStripControlHost(trkSpeed);
 
         toolbar.Items.AddRange(new ToolStripItem[]
         {
             bOpen, bFit, bIso, bTop, bFront, new ToolStripSeparator(),
             bIsolate, bAll, bHide, bDel, new ToolStripSeparator(),
             bXray, mTr, new ToolStripSeparator(),
-            lblExp, hostExp, bAnim, new ToolStripSeparator(),
+            lblExp, hostExp, bAnim, lblSpd, hostSpd, bDir, bReset, new ToolStripSeparator(),
             bMeas, bClr, new ToolStripSeparator(), bPng
         });
+
+        var warnBanner = new Label
+        {
+            Dock = DockStyle.Top,
+            Height = 24,
+            BackColor = System.Drawing.Color.FromArgb(255, 243, 205),
+            ForeColor = System.Drawing.Color.FromArgb(133, 77, 14),
+            Text = "  " + LegalNotice.ShortTr,
+            TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
+            Font = new Font("Segoe UI", 8.2f, FontStyle.Bold)
+        };
 
         var host = new ElementHost { Dock = DockStyle.Fill, BackColor = System.Drawing.Color.FromArgb(232, 238, 246) };
         host.Child = vp;
@@ -115,6 +133,7 @@ public class Viewer3DForm : Form
 
         Controls.Add(host);
         Controls.Add(lst);
+        Controls.Add(warnBanner);
         Controls.Add(toolbar);
         Controls.Add(status);
         host.BringToFront();
@@ -130,12 +149,15 @@ public class Viewer3DForm : Form
         bDel.Click += (s, e) => DeleteSelected();
         bXray.CheckedChanged += (s, e) => ToggleHousingXray(bXray.Checked);
         trkExplode.ValueChanged += (s, e) => { explodeFactor = trkExplode.Value / 100.0; UpdatePartTransforms(); };
+        trkSpeed.ValueChanged += (s, e) => { speedMult = trkSpeed.Value / 10.0; };
+        bDir.Click += (s, e) => { animDir = -animDir; bDir.Text = animDir > 0 ? "Yon: CCW" : "Yon: CW"; };
+        bReset.Click += (s, e) => { phi = 0; UpdatePartTransforms(); };
         bAnim.CheckedChanged += (s, e) =>
         {
             if (bAnim.Checked) { animTimer.Start(); bAnim.Text = "■ Durdur"; }
             else { animTimer.Stop(); bAnim.Text = "▶ 3D Calistir"; }
         };
-        animTimer.Tick += (s, e) => { phi += 0.07; if (phi > 1e5) phi = 0; UpdatePartTransforms(); };
+        animTimer.Tick += (s, e) => { phi += 0.05 * speedMult * animDir; UpdatePartTransforms(); };
         bMeas.CheckedChanged += (s, e) => { measuring = bMeas.Checked; pending.Clear(); Cursor = measuring ? Cursors.Cross : Cursors.Default; Say("Olcu: ag tepe noktalarina sirayla iki kez tikla."); };
         bClr.Click += (s, e) => { markerHost.Children.Clear(); pending.Clear(); measCount = 0; Say("Olculer temizlendi."); };
         bPng.Click += (s, e) => SavePng();
@@ -192,23 +214,34 @@ public class Viewer3DForm : Form
         housingXray = on;
         foreach (var p in parts)
         {
-            if (p.Name.StartsWith("01 ") || p.Name.StartsWith("08 "))
+            if (p.Name.StartsWith("01 ") || p.Name.StartsWith("08 ") || p.Name.StartsWith("10 "))
             {
-                p.Opacity = on ? 0.25 : (p.Name.StartsWith("01 ") ? 0.85 : 0.70);
+                p.Opacity = on ? 0.22 : (p.Name.StartsWith("01 ") ? 0.85 : p.Name.StartsWith("10 ") ? 0.80 : 0.70);
                 ApplyMaterial(p);
             }
         }
-        Say(housingXray ? "Kasa saydam (%25) - ic mekanizma gorunur." : "Kasa normal gorunum.");
+        Say(housingXray ? "Kasa saydam (%22) - ic mekanizma gorunur." : "Kasa normal gorunum.");
     }
 
     void UpdatePartTransforms()
     {
-        double e = currentAsm?.Result.e ?? 0.0;
-        int k = currentAsm?.Result.ToothDiff ?? 1;
-        int zc = Math.Max(1, currentAsm?.Result.Zc ?? 1);
-        double rotDeg = (-k * phi / zc) * 180.0 / Math.PI;
+        var res = currentAsm?.Result;
+        var r1 = (res?.IsTandem == true && res.Stage1 != null) ? res.Stage1 : res;
+        var r2 = (res?.IsTandem == true && res.Stage2 != null) ? res.Stage2 : res;
+
+        double e1 = r1?.e ?? 0.0;
+        int k1 = r1?.ToothDiff ?? 1;
+        int zc1 = Math.Max(1, r1?.Zc ?? 1);
+        double rot1 = (-k1 * phi / zc1);
+        double rot1Deg = rot1 * 180.0 / Math.PI;
         double phiDeg = phi * 180.0 / Math.PI;
-        double cx = e * Math.Cos(phi), cy = e * Math.Sin(phi);
+        double cx1 = e1 * Math.Cos(phi), cy1 = e1 * Math.Sin(phi);
+
+        double e2 = r2?.e ?? 0.0;
+        int k2 = r2?.ToothDiff ?? 1;
+        int zc2 = Math.Max(1, r2?.Zc ?? 1);
+        double thetaOutDeg = (-k2 * rot1 / zc2) * 180.0 / Math.PI;
+        double cx2 = e2 * Math.Cos(rot1), cy2 = e2 * Math.Sin(rot1);
 
         foreach (var p in parts)
         {
@@ -217,31 +250,52 @@ public class Viewer3DForm : Form
             {
                 p.Node.Transform = new M3D.TranslateTransform3D(p.BaseOffset.X, p.BaseOffset.Y, p.BaseOffset.Z + ez);
             }
-            else if (p.AnimGroup == 1) // eccentric shaft
+            else if (p.AnimGroup == 1)
             {
                 var tg = new M3D.Transform3DGroup();
                 tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), phiDeg)));
                 tg.Children.Add(new M3D.TranslateTransform3D(0, 0, ez));
                 p.Node.Transform = tg;
             }
-            else if (p.AnimGroup == 2) // disc 1
+            else if (p.AnimGroup == 2)
             {
                 var tg = new M3D.Transform3DGroup();
-                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), rotDeg)));
-                tg.Children.Add(new M3D.TranslateTransform3D(cx, cy, p.BaseOffset.Z + ez));
+                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), rot1Deg)));
+                tg.Children.Add(new M3D.TranslateTransform3D(cx1, cy1, p.BaseOffset.Z + ez));
                 p.Node.Transform = tg;
             }
-            else if (p.AnimGroup == 3) // disc 2 (180 deg)
+            else if (p.AnimGroup == 3)
             {
                 var tg = new M3D.Transform3DGroup();
-                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), rotDeg)));
-                tg.Children.Add(new M3D.TranslateTransform3D(-cx, -cy, p.BaseOffset.Z + ez));
+                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), rot1Deg)));
+                tg.Children.Add(new M3D.TranslateTransform3D(-cx1, -cy1, p.BaseOffset.Z + ez));
                 p.Node.Transform = tg;
             }
-            else if (p.AnimGroup == 4) // output carrier
+            else if (p.AnimGroup == 4 || p.AnimGroup == 5)
             {
                 var tg = new M3D.Transform3DGroup();
-                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), rotDeg)));
+                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), rot1Deg)));
+                tg.Children.Add(new M3D.TranslateTransform3D(0, 0, ez));
+                p.Node.Transform = tg;
+            }
+            else if (p.AnimGroup == 6)
+            {
+                var tg = new M3D.Transform3DGroup();
+                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), thetaOutDeg)));
+                tg.Children.Add(new M3D.TranslateTransform3D(cx2, cy2, p.BaseOffset.Z + ez));
+                p.Node.Transform = tg;
+            }
+            else if (p.AnimGroup == 7)
+            {
+                var tg = new M3D.Transform3DGroup();
+                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), thetaOutDeg)));
+                tg.Children.Add(new M3D.TranslateTransform3D(-cx2, -cy2, p.BaseOffset.Z + ez));
+                p.Node.Transform = tg;
+            }
+            else if (p.AnimGroup == 8)
+            {
+                var tg = new M3D.Transform3DGroup();
+                tg.Children.Add(new M3D.RotateTransform3D(new M3D.AxisAngleRotation3D(new M3D.Vector3D(0, 0, 1), thetaOutDeg)));
                 tg.Children.Add(new M3D.TranslateTransform3D(0, 0, ez));
                 p.Node.Transform = tg;
             }

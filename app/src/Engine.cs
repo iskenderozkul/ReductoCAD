@@ -338,7 +338,122 @@ public static class Engine
 
     public static DesignResult Compute(DesignInput inp)
     {
+        if (inp.AutoBearings) AutoSelectBearings(inp);
+        if (!inp.TandemMode)
+        {
+            var single = ComputeStageCore(inp, "", true);
+            single.IsTandem = false;
+            single.TotalRatio = single.StageRatio;
+            single.CommonHousingOuterR = single.HousingOuterR;
+            single.CommonBoltCircleR = single.HousingBoltCircleR;
+            BuildBom(inp, single);
+            single.Report = BuildReport(inp, single);
+            return single;
+        }
+
+        // ---- TWO-STAGE (TANDEM) SOLVER ----
+        int zp1 = Math.Max(6, inp.Pins);
+        int td1 = Math.Clamp(inp.ToothDiff, 1, 2);
+        double i1 = (double)(zp1 - td1) / td1;
+        int zp2 = Math.Max(6, inp.Stage2Pins);
+        int td2 = Math.Clamp(inp.Stage2ToothDiff, 1, 2);
+        double i2 = (double)(zp2 - td2) / td2;
+        double totalRatio = i1 * i2;
+
+        var interBearing = inp.InterstageBearing.Bore > 0 ? inp.InterstageBearing : Catalog.Find("6806-2RS");
+        double eta = 0.86;
+        double torqueMid_Nm = inp.TorqueOut_Nm / (i2 * eta);
+        double nMid_rpm = inp.N1_rpm / i1;
+
+        var inp1 = inp.Clone();
+        inp1.TorqueOut_Nm = torqueMid_Nm;
+        inp1.OutputBearing = interBearing;
+        var r1 = ComputeStageCore(inp1, "[K1]", true);
+
+        var inp2 = inp.Clone();
+        inp2.TorqueOut_Nm = inp.TorqueOut_Nm;
+        inp2.N1_rpm = nMid_rpm;
+        inp2.Pins = zp2;
+        inp2.ToothDiff = td2;
+        inp2.RingPitchRadius_mm = inp.Stage2Rw;
+        inp2.Eccentricity_mm = inp.Stage2Ecc;
+        inp2.UseBearingRollers = false;
+        inp2.RingPinDia_mm = inp.Stage2RingPinDia;
+        inp2.DualDisc = inp.Stage2DualDisc;
+        inp2.DiscWidth_mm = inp.Stage2DiscWidth;
+        inp2.SpacerWidth_mm = inp.Stage2SpacerWidth;
+        inp2.OutputPinCount = inp.Stage2OutPinCount;
+        inp2.OutputPinDia_mm = inp.Stage2OutPinDia;
+        inp2.OutputPitchRadius_mm = inp.Stage2OutPitchR;
+        inp2.CenterBearing = inp.Stage2CenterBearing.Bore > 0 ? inp.Stage2CenterBearing : Catalog.Find("6804-2RS");
+        inp2.InputShaftDia_mm = interBearing.Bore;
+        inp2.BaseThickness_mm = Math.Max(9.0, interBearing.Width + 2.5);
+        inp2.AutoOutputLayout = false;
+        var r2 = ComputeStageCore(inp2, "[K2]", false);
+
+        double commonOuter = Math.Max(r1.HousingOuterR, r2.HousingOuterR);
+        double commonBolt = Math.Max(r1.HousingBoltCircleR, r2.HousingBoltCircleR);
+
+        var st1 = r1.Stackup;
+        double diaphragmThick = Math.Max(8.5, interBearing.Width + 2.0);
+        double adapterBaseZ = st1.HousingTopZ;
+        double off2 = adapterBaseZ + diaphragmThick - r2.Stackup.BaseZ1;
+
+        var st2 = new AxialStackup
+        {
+            BaseZ0 = adapterBaseZ,
+            BaseZ1 = adapterBaseZ + diaphragmThick,
+            Disc1Z0 = r2.Stackup.Disc1Z0 + off2,
+            Disc1Z1 = r2.Stackup.Disc1Z1 + off2,
+            SpacerZ0 = r2.Stackup.SpacerZ0 + off2,
+            SpacerZ1 = r2.Stackup.SpacerZ1 + off2,
+            Disc2Z0 = r2.Stackup.Disc2Z0 + off2,
+            Disc2Z1 = r2.Stackup.Disc2Z1 + off2,
+            HousingTopZ = r2.Stackup.HousingTopZ + off2,
+            RingPinsZ0 = r2.Stackup.RingPinsZ0 + off2,
+            RingPinsZ1 = r2.Stackup.RingPinsZ1 + off2,
+            CoverZ0 = r2.Stackup.CoverZ0 + off2,
+            CoverZ1 = r2.Stackup.CoverZ1 + off2,
+            CoverLipHeight = r2.Stackup.CoverLipHeight,
+            OutputPinsZ0 = r2.Stackup.OutputPinsZ0 + off2,
+            CarrierFlangeZ0 = r2.Stackup.CarrierFlangeZ0 + off2,
+            CarrierFlangeZ1 = r2.Stackup.CarrierFlangeZ1 + off2,
+            OutputPinsZ1 = r2.Stackup.OutputPinsZ1 + off2,
+            OutputHubZ0 = r2.Stackup.OutputHubZ0 + off2,
+            OutputHubZ1 = r2.Stackup.OutputHubZ1 + off2,
+            EccentricCollarZ0 = r2.Stackup.EccentricCollarZ0 + off2,
+            EccentricCollarZ1 = r2.Stackup.EccentricCollarZ1 + off2,
+            EccentricPilotZ0 = r2.Stackup.EccentricPilotZ0 + off2,
+            EccentricPilotZ1 = r2.Stackup.EccentricPilotZ1 + off2,
+        };
+
+        var r = ComputeStageCore(inp1, "[K1]", true);
+        r.IsTandem = true;
+        r.Stage1 = r1;
+        r.Stage2 = r2;
+        r.Stage2Input = inp2;
+        r.Stage2Stackup = st2;
+        r.InterstageBearing = interBearing;
+        r.TotalRatio = totalRatio;
+        r.CommonHousingOuterR = commonOuter;
+        r.CommonBoltCircleR = commonBolt;
+        r.HousingOuterR = commonOuter;
+        r.HousingBoltCircleR = commonBolt;
+        r.TotalHeight_mm = st2.TotalHeight;
+        r.KinematicVerified = r1.KinematicVerified && r2.KinematicVerified;
+        r.Checks = new List<CheckResult>(r1.Checks.Count + r2.Checks.Count);
+        r.Checks.AddRange(r1.Checks);
+        r.Checks.AddRange(r2.Checks);
+
+        BuildTandemBom(inp, r);
+        r.Report = BuildTandemReport(inp, r, torqueMid_Nm);
+        return r;
+    }
+
+    static DesignResult ComputeStageCore(DesignInput inp, string stageLabel, bool checkCamWall)
+    {
         var r = new DesignResult();
+        string pfx = string.IsNullOrEmpty(stageLabel) ? "" : stageLabel + " ";
         r.Zp = Math.Max(6, inp.Pins);
         int td = Math.Clamp(inp.ToothDiff, 1, 2);
         r.ToothDiff = td;
@@ -559,9 +674,9 @@ public static class Engine
 
         // ---- Engineering & Geometric Verification Checklist ----
         void ChkLe(string name, double val, double lim, string unit, string detail)
-            => r.Checks.Add(new CheckResult { Name = name, Value = val, Limit = lim, Unit = unit, Ok = val <= lim, Detail = detail });
+            => r.Checks.Add(new CheckResult { Name = pfx + name, Value = val, Limit = lim, Unit = unit, Ok = val <= lim, Detail = detail });
         void ChkGe(string name, double val, double lim, string unit, string detail)
-            => r.Checks.Add(new CheckResult { Name = name, Value = val, Limit = lim, Unit = unit, Ok = val >= lim, Detail = detail });
+            => r.Checks.Add(new CheckResult { Name = pfx + name, Value = val, Limit = lim, Unit = unit, Ok = val >= lim, Detail = detail });
 
         // Kinematics & geometry
         ChkLe("Geometri: Kisaltma orani K1 = e*Zp/(k*Rw)", r.ShorteningRatio_K1, 0.92, "",
@@ -585,14 +700,17 @@ public static class Engine
             "Komsu cikis delikleri arasi kopru et kalinligi");
         ChkGe("Geometri: Sabit pimler arasi bosluk", r.PinChordGap_mm, 0.5, "mm",
             "Kasa cevresindeki komsu sabit pimler arasi aciklik");
-        ChkGe("Geometri: Eksantrik kam et kalinligi", r.CamMinWall_mm, 1.2, "mm",
-            $"(R_rulman={inp.CenterBearing.Bore / 2:0.#} - e={r.e:0.#} - R_mil={inp.InputShaftDia_mm / 2:0.#})");
+        if (checkCamWall)
+        {
+            ChkGe("Geometri: Eksantrik kam et kalinligi", r.CamMinWall_mm, 1.2, "mm",
+                $"(R_rulman={inp.CenterBearing.Bore / 2:0.#} - e={r.e:0.#} - R_mil={inp.InputShaftDia_mm / 2:0.#})");
+        }
 
         if (anyGap)
         {
             r.Checks.Add(new CheckResult
             {
-                Name = "Geometri: Zarf kapanisi",
+                Name = pfx + "Geometri: Zarf kapanisi",
                 Value = 1,
                 Limit = 0,
                 Unit = "",
@@ -627,9 +745,82 @@ public static class Engine
         ChkLe("Mukavemet: Cikis tasiyici kesme", r.OutputShaftTau_MPa, inp.ShaftSteel.TauAllow_MPa / inp.Safety, "MPa",
             $"Min mil capi Ø{r.OutputShaftMinD:0.#} mm");
 
-        BuildBom(inp, r);
-        r.Report = BuildReport(inp, r, pCenter, pOut);
         return r;
+    }
+
+    static void BuildTandemBom(DesignInput inp, DesignResult r)
+    {
+        var r1 = r.Stage1!; var r2 = r.Stage2!;
+        var st1 = r1.Stackup; var st2 = r.Stage2Stackup!;
+        r.BomItems.Clear();
+        int idx = 1;
+        r.BomItems.Add(new BomItem(idx++, "01 Alt Govde (Kademe 1 + Motor)", 1, inp.DiscSteel.Name,
+            $"OD Ø{2 * r.CommonHousingOuterR:0.#} x H{st1.HousingTopZ:0.#} mm ({inp.MotorMount.Name})"));
+        r.BomItems.Add(new BomItem(idx++, "02 Kademe 1 Sabit Pimleri", r1.Zp, "DIN 6325 Celik",
+            $"Ø{2 * r1.rp:0.#} x L{st1.RingPinsZ1 - st1.RingPinsZ0:0.#} mm, Rw1={r1.Rw:0.#}"));
+        r.BomItems.Add(new BomItem(idx++, "03 Kademe 1 Disk 1", 1, inp.DiscSteel.Name,
+            $"Zc1={r1.Zc}, Tepe Ø{2 * r1.TipRadius:0.#} x {inp.DiscWidth_mm:0.#} mm"));
+        if (inp.DualDisc)
+        {
+            r.BomItems.Add(new BomItem(idx++, "04 Kademe 1 Disk 2 (180°)", 1, inp.DiscSteel.Name,
+                $"Zc1={r1.Zc}, Faz {-r1.ToothDiff * 180.0 / r1.Zc:0.#}°"));
+            r.BomItems.Add(new BomItem(idx++, "06 Kademe 1 Ara Bilezik", 1, "Ck45 / Paslanmaz", $"{inp.SpacerWidth_mm:0.#} mm"));
+        }
+        r.BomItems.Add(new BomItem(idx++, "05 Giris Eksantrik Mili", 1, inp.ShaftSteel.Name,
+            $"Mil Ø{inp.InputShaftDia_mm:0.#}, e1={r1.e:0.##} mm"));
+        r.BomItems.Add(new BomItem(idx++, "10 Ara Kademe Govdesi", 1, inp.DiscSteel.Name,
+            $"OD Ø{2 * r.CommonHousingOuterR:0.#}, Diyafram {st2.BaseZ1 - st2.BaseZ0:0.#} mm"));
+        r.BomItems.Add(new BomItem(idx++, "11 Ara Kademe Tasiyici + Kam Mili", 1, inp.ShaftSteel.Name,
+            $"{inp.OutputPinCount}x Ø{inp.OutputPinDia_mm:0.#} pim + e2={r2.e:0.##} mm kam"));
+        r.BomItems.Add(new BomItem(idx++, "12 Kademe 2 Sabit Pimleri", r2.Zp, "DIN 6325 Celik",
+            $"Ø{2 * r2.rp:0.#} x L{st2.RingPinsZ1 - st2.RingPinsZ0:0.#} mm, Rw2={r2.Rw:0.#}"));
+        r.BomItems.Add(new BomItem(idx++, "13 Kademe 2 Disk 1", 1, inp.DiscSteel.Name,
+            $"Zc2={r2.Zc}, Tepe Ø{2 * r2.TipRadius:0.#} x {inp.Stage2DiscWidth:0.#} mm"));
+        if (inp.Stage2DualDisc)
+        {
+            r.BomItems.Add(new BomItem(idx++, "14 Kademe 2 Disk 2 (180°)", 1, inp.DiscSteel.Name,
+                $"Zc2={r2.Zc}, Faz {-r2.ToothDiff * 180.0 / r2.Zc:0.#}°"));
+            r.BomItems.Add(new BomItem(idx++, "15 Kademe 2 Ara Bilezik", 1, "Ck45 / Paslanmaz", $"{inp.Stage2SpacerWidth:0.#} mm"));
+        }
+        r.BomItems.Add(new BomItem(idx++, "07 Nihai Cikis Tasiyici & Pimler", 1, inp.ShaftSteel.Name,
+            $"{inp.Stage2OutPinCount}x Ø{inp.Stage2OutPinDia:0.#} pim @ R={inp.Stage2OutPitchR:0.#} mm"));
+        r.BomItems.Add(new BomItem(idx++, "08 Ust Kapak (Kademe 2)", 1, inp.DiscSteel.Name,
+            $"OD Ø{2 * r.CommonHousingOuterR:0.#} x {inp.CoverThickness_mm:0.#} mm"));
+        r.BomItems.Add(new BomItem(idx++, "09 Rulman Seti (K1 + Ara + K2 + Cikis)",
+            (inp.DualDisc ? 2 : 1) + 1 + (inp.Stage2DualDisc ? 2 : 1) + 1,
+            $"{inp.CenterBearing.Designation} / {r.InterstageBearing.Designation} / {inp.Stage2CenterBearing.Designation} / {inp.OutputBearing.Designation}",
+            "Tam rulman seti"));
+    }
+
+    static string BuildTandemReport(DesignInput inp, DesignResult r, double torqueMid_Nm)
+    {
+        string F(string s, params object[] a) => string.Format(CultureInfo.InvariantCulture, s, a);
+        var r1 = r.Stage1!; var r2 = r.Stage2!;
+        var st2 = r.Stage2Stackup!;
+        var sb = new StringBuilder();
+        sb.AppendLine("CYCLOREDUCTO 2.0 - TANDEM (2 KADEMELI) SIKLOIDAL REDUKTOR RAPORU");
+        sb.AppendLine("Tasarim: Dr. Iskender OZKUL (2026)");
+        sb.AppendLine("-----------------------------------------------------------------");
+        sb.AppendLine(LegalNotice.ShortTr);
+        sb.AppendLine("=================================================================");
+        sb.AppendLine(F("Preset / Tasarim : {0}", inp.PresetName));
+        sb.AppendLine(F("Toplam Tahvil    : i1 ({0:0.##}:1) x i2 ({1:0.##}:1) = {2:0.##}:1", r1.StageRatio, r2.StageRatio, r.TotalRatio));
+        sb.AppendLine(F("Calisma          : T_cikis={0:0.##} Nm @ {1:0.##} rpm | Giris n1={2:0.#} rpm | T_ara={3:0.##} Nm",
+            inp.TorqueOut_Nm, inp.N1_rpm / r.TotalRatio, inp.N1_rpm, torqueMid_Nm));
+        sb.AppendLine(F("Ortak Kasa OD    : Ø{0:0.#} mm | Toplam Yukseklik: {1:0.#} mm", 2 * r.CommonHousingOuterR, st2.TotalHeight));
+        sb.AppendLine(F("KADEME 1: Zp1={0}, Zc1={1}, Rw1={2:0.#}, e1={3:0.##}, Disk1/2 bosluk={4:0.####}/{5:0.####} mm",
+            r1.Zp, r1.Zc, r1.Rw, r1.e, r1.Disc1MinPinClearance_mm, r1.Disc2MinPinClearance_mm));
+        sb.AppendLine(F("KADEME 2: Zp2={0}, Zc2={1}, Rw2={2:0.#}, e2={3:0.##}, Disk1/2 bosluk={4:0.####}/{5:0.####} mm",
+            r2.Zp, r2.Zc, r2.Rw, r2.e, r2.Disc1MinPinClearance_mm, r2.Disc2MinPinClearance_mm));
+        sb.AppendLine();
+        sb.AppendLine("KONTROL LISTESI (K1 + K2):");
+        foreach (var c in r.Checks) sb.AppendLine("  " + c);
+        int bad = r.Checks.Count(c => !c.Ok);
+        sb.AppendLine();
+        sb.AppendLine(bad == 0 ? "SONUC: TUM TANDEM (K1 + K2) KONTROLLERI ONAYLANDI." : $"SONUC: {bad} ADET HATA/UYARI VAR.");
+        sb.AppendLine();
+        sb.AppendLine(LegalNotice.FullTr);
+        return sb.ToString();
     }
 
     static void BuildBom(DesignInput inp, DesignResult r)
@@ -664,12 +855,17 @@ public static class Engine
             $"Ø{inp.OutputBearing.Bore:0.#}x{inp.OutputBearing.OD:0.#}x{inp.OutputBearing.Width:0.#} mm"));
     }
 
-    static string BuildReport(DesignInput inp, DesignResult r, double pCenter, double pOut)
+    static string BuildReport(DesignInput inp, DesignResult r)
     {
         string F(string s, params object[] a) => string.Format(CultureInfo.InvariantCulture, s, a);
+        double tPerDisc = inp.DualDisc ? 0.55 * r.T2_Nmm : r.T2_Nmm;
+        double pCenter = Math.Max(1.0, 1.25 * tPerDisc / r.Rw);
+        double pOut = Math.Max(1.0, r.Fmax_N * 0.75);
         var sb = new StringBuilder();
         sb.AppendLine("CYCLOREDUCTO 2.0 - SIKLOIDAL REDUKTOR MUHENDISLIK VE CAD RAPORU");
         sb.AppendLine("Tasarim: Dr. Iskender OZKUL (2026)");
+        sb.AppendLine("-----------------------------------------------------------------");
+        sb.AppendLine(LegalNotice.ShortTr);
         sb.AppendLine("=================================================================");
         sb.AppendLine(F("Profil / Preset : {0}", inp.PresetName));
         sb.AppendLine(F("Calisma         : T2 = {0:0.##} Nm, n1 = {1:0.#} rpm, KA = {2:0.##}, SF = {3:0.##}, Omur = {4:0} h",
@@ -716,6 +912,8 @@ public static class Engine
         sb.AppendLine(bad == 0
             ? "SONUC: TUM KINEMATIK, GEOMETRIK VE MUKAVEMET KONTROLLERI ONAYLANDI."
             : $"SONUC: {bad} ADET HATA/UYARI VAR - Lutfen yukaridaki limitleri kontrol edin.");
+        sb.AppendLine();
+        sb.AppendLine(LegalNotice.FullTr);
         return sb.ToString();
     }
 

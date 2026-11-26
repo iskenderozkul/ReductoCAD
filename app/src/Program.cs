@@ -39,6 +39,7 @@ static class Program
             "industrial" => Presets.IndustrialBearing_11to1(),
             "duallobe" => Presets.DualLobe_12to1(),
             "oddpin" => Presets.OddPin_12to1(),
+            "tandem" => Presets.Tandem_165to1(),
             _ => Presets.Nema17_29to1()
         };
 

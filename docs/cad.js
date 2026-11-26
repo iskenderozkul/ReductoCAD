@@ -1,7 +1,7 @@
-// CycloReducto 2.0 — Watertight 3D B-Rep Builder, Mesh Validator, Binary STL, STEP AP214, R12 DXF & Pure-JS ZIP
+// CycloReducto 2.0 — Watertight 3D B-Rep Builder (Single & Tandem 2-Stage), Validator, Binary STL, STEP AP214, DXF & Pure-JS ZIP
 // Author: Dr. Iskender OZKUL (2026)
 
-import { CATALOG } from './engine.js';
+import { DISCLAIMER_SHORT_TR } from './engine.js';
 
 function cross2(o, a, b) {
   return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
@@ -271,14 +271,13 @@ function motorBoltHoles(mm, ccw = false) {
   return holes;
 }
 
-function casingBoltHoles(inp, r, ccw = false) {
+function casingBoltHoles(inp, boltCircleR, ccw = false) {
   const holes = [];
   const cnt = Math.max(4, Math.round(inp.housingBoltCount));
-  const rad = r.housingBoltCircleR;
   const hr = inp.housingBoltDia_mm * 0.5;
   for (let i = 0; i < cnt; i++) {
     const a = (2.0 * Math.PI * i) / cnt + Math.PI / cnt;
-    holes.push(circle2D(rad * Math.cos(a), rad * Math.sin(a), hr, 20, ccw));
+    holes.push(circle2D(boltCircleR * Math.cos(a), boltCircleR * Math.sin(a), hr, 20, ccw));
   }
   return holes;
 }
@@ -289,310 +288,476 @@ function scallopedHousingCavity(r, ccw) {
   return scallopedRing2D(r.rw, pocketR, r.zp, wallInR, ccw);
 }
 
-export function buildAssembly(inp, r) {
+function buildHousingBase(inp, r, outerR, boltCircleR, explodeZ) {
   const st = r.stackup;
   const boreSegs = 64, pinSegs = 24, outerSegs = 96;
-  const parts = [];
-
-  // 1. 01_housing_base
   const pBase = {
     fileSlug: '01_housing_base',
     displayName: '01 Alt Govde (Motor & Pim Kasasi)',
     material: r.discSteel.name,
     colorHex: 0x4b5f78, opacity: 0.85,
-    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: -28.0, animGroup: 0,
+    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ, animGroup: 0,
     faces: [], triangles: []
   };
-  {
-    const shaftClearR = Math.max(inp.inputShaftDia_mm * 0.5 + 1.2, 4.0);
-    const pilotR = Math.max(shaftClearR + 1.0, r.motorMount.pilotDia_mm * 0.5 + 0.15);
-    const pilotDepth = Math.min(r.motorMount.pilotDepth_mm, inp.baseThickness_mm * 0.35);
-    const pinSocketDepth = Math.min(2.0, inp.baseThickness_mm * 0.3);
-    const zSocketBot = st.baseZ1 - pinSocketDepth;
 
-    const outerCircle = circle2D(0, 0, r.housingOuterR, outerSegs, true);
-    const casingBolts = casingBoltHoles(inp, r, false);
-    const motorBolts = motorBoltHoles(r.motorMount, false);
-    const scallopedHole = scallopedHousingCavity(r, false);
+  const shaftClearR = Math.max(inp.inputShaftDia_mm * 0.5 + 1.2, 4.0);
+  const pilotR = Math.max(shaftClearR + 1.0, r.motorMount.pilotDia_mm * 0.5 + 0.15);
+  const pilotDepth = Math.min(r.motorMount.pilotDepth_mm, inp.baseThickness_mm * 0.35);
+  const pinSocketDepth = Math.min(2.0, inp.baseThickness_mm * 0.3);
+  const zSocketBot = st.baseZ1 - pinSocketDepth;
 
-    const pilotSeparate = pilotR > shaftClearR + 0.5 && pilotDepth > 0.2;
-    const zPilotTop = pilotSeparate ? pilotDepth : 0.0;
+  const outerCircle = circle2D(0, 0, outerR, outerSegs, true);
+  const casingBolts = casingBoltHoles(inp, boltCircleR, false);
+  const motorBolts = motorBoltHoles(r.motorMount, false);
+  const scallopedHole = scallopedHousingCavity(r, false);
 
-    addSideWall(pBase, outerCircle, 0.0, st.housingTopZ, true);
-    for (const cb of casingBolts) addSideWall(pBase, cb, 0.0, st.housingTopZ, false);
-    for (const mb of motorBolts) addSideWall(pBase, mb, 0.0, st.baseZ1, false);
+  const pilotSeparate = pilotR > shaftClearR + 0.5 && pilotDepth > 0.2;
+  const zPilotTop = pilotSeparate ? pilotDepth : 0.0;
 
-    addCapFace(pBase, { outer: [...outerCircle], holes: [circle2D(0, 0, pilotSeparate ? pilotR : shaftClearR, boreSegs, false), ...motorBolts, ...casingBolts] }, 0.0, false);
+  addSideWall(pBase, outerCircle, 0.0, st.housingTopZ, true);
+  for (const cb of casingBolts) addSideWall(pBase, cb, 0.0, st.housingTopZ, false);
+  for (const mb of motorBolts) addSideWall(pBase, mb, 0.0, st.baseZ1, false);
 
-    if (pilotSeparate) {
-      addSideWall(pBase, circle2D(0, 0, pilotR, boreSegs, false), 0.0, zPilotTop, false);
-      addCapFace(pBase, { outer: circle2D(0, 0, pilotR, boreSegs, true), holes: [circle2D(0, 0, shaftClearR, boreSegs, false)] }, zPilotTop, false);
-    }
+  addCapFace(pBase, { outer: [...outerCircle], holes: [circle2D(0, 0, pilotSeparate ? pilotR : shaftClearR, boreSegs, false), ...motorBolts, ...casingBolts] }, 0.0, false);
 
-    addSideWall(pBase, circle2D(0, 0, shaftClearR, boreSegs, false), zPilotTop, st.baseZ1, false);
-
-    const maxMotorBoltOuter = r.motorMount.isSquarePattern
-      ? r.motorMount.boltSpacing_mm * Math.SQRT2 * 0.5 + r.motorMount.boltHoleDia_mm * 0.5
-      : r.motorMount.boltSpacing_mm * 0.5 + r.motorMount.boltHoleDia_mm * 0.5;
-    const includeSockets = r.rw - r.rp - 0.5 > Math.max(shaftClearR, maxMotorBoltOuter) + 0.5;
-
-    const pinSockets = [];
-    if (includeSockets) {
-      for (let j = 0; j < r.zp; j++) {
-        const a = (2.0 * Math.PI * j) / r.zp;
-        const sock = circle2D(r.rw * Math.cos(a), r.rw * Math.sin(a), r.rp + 0.05, pinSegs, false);
-        pinSockets.push(sock);
-        addSideWall(pBase, sock, zSocketBot, st.baseZ1, false);
-        addCapFace(pBase, { outer: ensureWinding([...sock], true), holes: [] }, zSocketBot, true);
-      }
-    }
-
-    addCapFace(pBase, {
-      outer: ensureWinding([...scallopedHole], true),
-      holes: [circle2D(0, 0, shaftClearR, boreSegs, false), ...motorBolts, ...pinSockets]
-    }, st.baseZ1, true);
-
-    addSideWall(pBase, scallopedHole, st.baseZ1, st.housingTopZ, false);
-    addCapFace(pBase, { outer: [...outerCircle], holes: [scallopedHole, ...casingBolts] }, st.housingTopZ, true);
-    parts.push(pBase);
+  if (pilotSeparate) {
+    addSideWall(pBase, circle2D(0, 0, pilotR, boreSegs, false), 0.0, zPilotTop, false);
+    addCapFace(pBase, { outer: circle2D(0, 0, pilotR, boreSegs, true), holes: [circle2D(0, 0, shaftClearR, boreSegs, false)] }, zPilotTop, false);
   }
 
-  // 2. 02_ring_pins
+  addSideWall(pBase, circle2D(0, 0, shaftClearR, boreSegs, false), zPilotTop, st.baseZ1, false);
+
+  const maxMotorBoltOuter = r.motorMount.isSquarePattern
+    ? r.motorMount.boltSpacing_mm * Math.SQRT2 * 0.5 + r.motorMount.boltHoleDia_mm * 0.5
+    : r.motorMount.boltSpacing_mm * 0.5 + r.motorMount.boltHoleDia_mm * 0.5;
+  const includeSockets = r.rw - r.rp - 0.5 > Math.max(shaftClearR, maxMotorBoltOuter) + 0.5;
+
+  const pinSockets = [];
+  if (includeSockets) {
+    for (let j = 0; j < r.zp; j++) {
+      const a = (2.0 * Math.PI * j) / r.zp;
+      const sock = circle2D(r.rw * Math.cos(a), r.rw * Math.sin(a), r.rp + 0.05, pinSegs, false);
+      pinSockets.push(sock);
+      addSideWall(pBase, sock, zSocketBot, st.baseZ1, false);
+      addCapFace(pBase, { outer: ensureWinding([...sock], true), holes: [] }, zSocketBot, true);
+    }
+  }
+
+  addCapFace(pBase, {
+    outer: ensureWinding([...scallopedHole], true),
+    holes: [circle2D(0, 0, shaftClearR, boreSegs, false), ...motorBolts, ...pinSockets]
+  }, st.baseZ1, true);
+
+  addSideWall(pBase, scallopedHole, st.baseZ1, st.housingTopZ, false);
+  addCapFace(pBase, { outer: [...outerCircle], holes: [scallopedHole, ...casingBolts] }, st.housingTopZ, true);
+  return pBase;
+}
+
+function buildRingPinsPart(slug, name, inp, r, z0, z1, explodeZ) {
   const pPins = {
-    fileSlug: '02_ring_pins',
-    displayName: '02 Sabit Kasa Pimleri',
+    fileSlug: slug,
+    displayName: name,
     material: inp.useBearingRollers ? r.rollerBearing.designation : 'DIN 6325 Sert Celik',
     colorHex: 0xb9c3d0, opacity: 1.0,
-    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: -14.0, animGroup: 0,
+    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ, animGroup: 0,
     faces: [], triangles: []
   };
   for (let j = 0; j < r.zp; j++) {
     const a = (2.0 * Math.PI * j) / r.zp;
     const cx = r.rw * Math.cos(a), cy = r.rw * Math.sin(a);
     const holes = inp.useBearingRollers ? [circle2D(cx, cy, r.rollerBearing.bore * 0.5, 16, false)] : [];
-    addPrism(pPins, { outer: circle2D(cx, cy, r.rp, pinSegs, true), holes }, st.ringPinsZ0, st.ringPinsZ1);
+    addPrism(pPins, { outer: circle2D(cx, cy, r.rp, 24, true), holes }, z0, z1);
   }
-  parts.push(pPins);
+  return pPins;
+}
 
-  // 3. 03_cycloidal_disc_1
-  const pDisc1 = {
-    fileSlug: '03_cycloidal_disc_1',
-    displayName: '03 Sikloidal Disk 1',
+function buildDiscPart(slug, name, r, isDisc2, width, assembledOffset, explodeZ, animGroup, colorHex) {
+  const p = {
+    fileSlug: slug,
+    displayName: name,
     material: r.discSteel.name,
-    colorHex: 0xd7a546, opacity: 1.0,
-    assembledOffset: { x: r.e, y: 0, z: st.disc1Z0 }, explodeZ: -6.0, animGroup: 2,
+    colorHex, opacity: 1.0,
+    assembledOffset, explodeZ, animGroup,
     faces: [], triangles: []
   };
-  {
-    const outer = ensureWinding(r.profileX.map((x, i) => ({ x, y: r.profileY[i] })), true);
-    const holes = [circle2D(0, 0, r.boreRadius, boreSegs, false), ...r.disc1Holes.map(h => circle2D(h.cx, h.cy, h.r, 32, false))];
-    addPrism(pDisc1, { outer, holes }, 0.0, inp.discWidth_mm);
-    parts.push(pDisc1);
-  }
+  const px = isDisc2 ? r.disc2ProfileX : r.profileX;
+  const py = isDisc2 ? r.disc2ProfileY : r.profileY;
+  const outer = ensureWinding(px.map((x, i) => ({ x, y: py[i] })), true);
+  const holeSpecs = isDisc2 ? r.disc2Holes : r.disc1Holes;
+  const holes = [circle2D(0, 0, r.boreRadius, 64, false), ...holeSpecs.map(h => circle2D(h.cx, h.cy, h.r, 32, false))];
+  addPrism(p, { outer, holes }, 0.0, width);
+  return p;
+}
 
-  // 4 & 6. Dual Disc & Spacer
-  if (inp.dualDisc) {
-    const pDisc2 = {
-      fileSlug: '04_cycloidal_disc_2',
-      displayName: '04 Sikloidal Disk 2 (180° Faz)',
-      material: r.discSteel.name,
-      colorHex: 0x6eaf87, opacity: 1.0,
-      assembledOffset: { x: -r.e, y: 0, z: st.disc2Z0 }, explodeZ: 8.0, animGroup: 3,
-      faces: [], triangles: []
-    };
-    const outer2 = ensureWinding(r.disc2ProfileX.map((x, i) => ({ x, y: r.disc2ProfileY[i] })), true);
-    const holes2 = [circle2D(0, 0, r.boreRadius, boreSegs, false), ...r.disc2Holes.map(h => circle2D(h.cx, h.cy, h.r, 32, false))];
-    addPrism(pDisc2, { outer: outer2, holes: holes2 }, 0.0, inp.discWidth_mm);
-    parts.push(pDisc2);
+function buildSpacerPart(slug, name, r, width, z0, explodeZ) {
+  const p = {
+    fileSlug: slug,
+    displayName: name,
+    material: 'Ck45 / Paslanmaz',
+    colorHex: 0xaa8cc8, opacity: 1.0,
+    assembledOffset: { x: 0, y: 0, z: z0 }, explodeZ, animGroup: 0,
+    faces: [], triangles: []
+  };
+  addPrism(p, {
+    outer: circle2D(0, 0, r.centerBearing.od * 0.5 + 2.0, 64, true),
+    holes: [circle2D(0, 0, r.centerBearing.bore * 0.5 + r.e + 0.5, 64, false)]
+  }, 0.0, width);
+  return p;
+}
 
-    const pSpacer = {
-      fileSlug: '06_spacer_ring',
-      displayName: '06 Ara Bilezik (Spacer)',
-      material: 'Ck45 / Paslanmaz',
-      colorHex: 0xaa8cc8, opacity: 1.0,
-      assembledOffset: { x: 0, y: 0, z: st.spacerZ0 }, explodeZ: 1.0, animGroup: 0,
-      faces: [], triangles: []
-    };
-    addPrism(pSpacer, {
-      outer: circle2D(0, 0, r.centerBearing.od * 0.5 + 2.0, boreSegs, true),
-      holes: [circle2D(0, 0, r.centerBearing.bore * 0.5 + r.e + 0.5, boreSegs, false)]
-    }, 0.0, inp.spacerWidth_mm);
-    parts.push(pSpacer);
-  }
-
-  // 5. 05_eccentric_shaft
+function buildEccentricInputShaft(inp, r, explodeZ) {
+  const st = r.stackup;
   const pShaft = {
     fileSlug: '05_eccentric_shaft',
     displayName: '05 Eksantrik Giris Mili',
     material: r.shaftSteel.name,
     colorHex: 0xc87373, opacity: 1.0,
-    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: -19.0, animGroup: 1,
+    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ, animGroup: 1,
     faces: [], triangles: []
   };
-  {
-    const rCam = r.centerBearing.bore * 0.5;
-    const rShaftBore = inp.inputShaftDia_mm * 0.5;
-    const rCollar = rCam + r.e + 1.2;
-    const rNeck = rCam - r.e - 0.15;
-    const dFlat = inp.inputShaftDia_mm <= 6.5;
-    const makeBore = ccw => dFlat ? dShaftCircle2D(0, 0, rShaftBore, 0.45, 36, ccw) : circle2D(0, 0, rShaftBore, 36, ccw);
+  const rCam = r.centerBearing.bore * 0.5;
+  const rShaftBore = inp.inputShaftDia_mm * 0.5;
+  const rCollar = rCam + r.e + 1.2;
+  const rNeck = rCam - r.e - 0.15;
+  const dFlat = inp.inputShaftDia_mm <= 6.5;
+  const makeBore = ccw => dFlat ? dShaftCircle2D(0, 0, rShaftBore, 0.45, 36, ccw) : circle2D(0, 0, rShaftBore, 36, ccw);
 
-    if (rNeck >= rShaftBore + 0.4) {
-      const z0 = st.eccentricCollarZ0, z1 = st.disc1Z0, z2 = st.disc1Z1;
-      const z3 = inp.dualDisc ? st.disc2Z0 : st.disc1Z1;
-      const z4 = inp.dualDisc ? st.disc2Z1 : st.disc1Z1;
-      const z5 = st.eccentricPilotZ1;
-      const boreLoop = makeBore(false);
-      addSideWall(pShaft, boreLoop, z0, z5, false);
+  if (rNeck >= rShaftBore + 0.4) {
+    const z0 = st.eccentricCollarZ0, z1 = st.disc1Z0, z2 = st.disc1Z1;
+    const z3 = inp.dualDisc ? st.disc2Z0 : st.disc1Z1;
+    const z4 = inp.dualDisc ? st.disc2Z1 : st.disc1Z1;
+    const z5 = st.eccentricPilotZ1;
+    const boreLoop = makeBore(false);
+    addSideWall(pShaft, boreLoop, z0, z5, false);
 
-      const collarOut = circle2D(0, 0, rCollar, 48, true);
-      const cam1Out = circle2D(r.e, 0, rCam, 48, true);
-      addCapFace(pShaft, { outer: collarOut, holes: [boreLoop] }, z0, false);
-      addSideWall(pShaft, collarOut, z0, z1, true);
-      addCapFace(pShaft, { outer: collarOut, holes: [ensureWinding([...cam1Out], false)] }, z1, true);
+    const collarOut = circle2D(0, 0, rCollar, 48, true);
+    const cam1Out = circle2D(r.e, 0, rCam, 48, true);
+    addCapFace(pShaft, { outer: collarOut, holes: [boreLoop] }, z0, false);
+    addSideWall(pShaft, collarOut, z0, z1, true);
+    addCapFace(pShaft, { outer: collarOut, holes: [ensureWinding([...cam1Out], false)] }, z1, true);
 
-      addSideWall(pShaft, cam1Out, z1, z2, true);
-      const neckOut = circle2D(0, 0, rNeck, 48, true);
-      addCapFace(pShaft, { outer: cam1Out, holes: [ensureWinding([...neckOut], false)] }, z2, true);
+    addSideWall(pShaft, cam1Out, z1, z2, true);
+    const neckOut = circle2D(0, 0, rNeck, 48, true);
+    addCapFace(pShaft, { outer: cam1Out, holes: [ensureWinding([...neckOut], false)] }, z2, true);
 
-      if (inp.dualDisc) {
-        addSideWall(pShaft, neckOut, z2, z3, true);
-        const cam2Out = circle2D(-r.e, 0, rCam, 48, true);
-        addCapFace(pShaft, { outer: cam2Out, holes: [ensureWinding([...neckOut], false)] }, z3, false);
-        addSideWall(pShaft, cam2Out, z3, z4, true);
-        addCapFace(pShaft, { outer: cam2Out, holes: [ensureWinding([...neckOut], false)] }, z4, true);
-        addSideWall(pShaft, neckOut, z4, z5, true);
-        addCapFace(pShaft, { outer: neckOut, holes: [boreLoop] }, z5, true);
-      } else {
-        addSideWall(pShaft, neckOut, z2, z5, true);
-        addCapFace(pShaft, { outer: neckOut, holes: [boreLoop] }, z5, true);
-      }
+    if (inp.dualDisc) {
+      addSideWall(pShaft, neckOut, z2, z3, true);
+      const cam2Out = circle2D(-r.e, 0, rCam, 48, true);
+      addCapFace(pShaft, { outer: cam2Out, holes: [ensureWinding([...neckOut], false)] }, z3, false);
+      addSideWall(pShaft, cam2Out, z3, z4, true);
+      addCapFace(pShaft, { outer: cam2Out, holes: [ensureWinding([...neckOut], false)] }, z4, true);
+      addSideWall(pShaft, neckOut, z4, z5, true);
+      addCapFace(pShaft, { outer: neckOut, holes: [boreLoop] }, z5, true);
     } else {
-      addPrism(pShaft, { outer: circle2D(0, 0, rShaftBore + 1.0, 36, true), holes: [makeBore(false)] }, st.eccentricCollarZ0, st.eccentricPilotZ1);
-      addPrism(pShaft, { outer: circle2D(r.e, 0, rCam, 48, true), holes: [makeBore(false)] }, st.disc1Z0, st.disc1Z1);
-      if (inp.dualDisc) addPrism(pShaft, { outer: circle2D(-r.e, 0, rCam, 48, true), holes: [makeBore(false)] }, st.disc2Z0, st.disc2Z1);
+      addSideWall(pShaft, neckOut, z2, z5, true);
+      addCapFace(pShaft, { outer: neckOut, holes: [boreLoop] }, z5, true);
     }
-    parts.push(pShaft);
+  } else {
+    addPrism(pShaft, { outer: circle2D(0, 0, rShaftBore + 1.0, 36, true), holes: [makeBore(false)] }, st.eccentricCollarZ0, st.eccentricPilotZ1);
+    addPrism(pShaft, { outer: circle2D(r.e, 0, rCam, 48, true), holes: [makeBore(false)] }, st.disc1Z0, st.disc1Z1);
+    if (inp.dualDisc) addPrism(pShaft, { outer: circle2D(-r.e, 0, rCam, 48, true), holes: [makeBore(false)] }, st.disc2Z0, st.disc2Z1);
   }
+  return pShaft;
+}
 
-  // 7. 07_output_carrier
+function buildOutputCarrier(inp, r, st, explodeZ, animGroup) {
   const pCarrier = {
     fileSlug: '07_output_carrier',
     displayName: '07 Cikis Tasiyici & Pimler',
     material: r.shaftSteel.name,
     colorHex: 0x6eb9c3, opacity: 1.0,
-    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 19.0, animGroup: 4,
+    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ, animGroup,
     faces: [], triangles: []
   };
-  {
-    const zPin0 = st.outputPinsZ0, zFlg0 = st.carrierFlangeZ0, zFlg1 = st.carrierFlangeZ1, zHub1 = st.outputHubZ1;
-    const pinR = inp.outputPinDia_mm * 0.5;
-    const hubR = Math.min(r.carrierFlangeR - 0.5, r.outputBearing.bore * 0.5);
-    const centerPilotBoreR = Math.max(4.0, Math.min(hubR - 3.0, inp.inputShaftDia_mm * 0.5 + r.e + 1.5));
+  const zPin0 = st.outputPinsZ0, zFlg0 = st.carrierFlangeZ0, zFlg1 = st.carrierFlangeZ1, zHub1 = st.outputHubZ1;
+  const pinR = inp.outputPinDia_mm * 0.5;
+  const hubR = Math.min(r.carrierFlangeR - 0.5, r.outputBearing.bore * 0.5);
+  const centerPilotBoreR = Math.max(4.0, Math.min(hubR - 3.0, inp.inputShaftDia_mm * 0.5 + r.e + 1.5));
 
-    const flangeOut = circle2D(0, 0, r.carrierFlangeR, 72, true);
-    const hubOut = circle2D(0, 0, hubR, 64, true);
-    const centerHole = circle2D(0, 0, centerPilotBoreR, 36, false);
+  const flangeOut = circle2D(0, 0, r.carrierFlangeR, 72, true);
+  const hubOut = circle2D(0, 0, hubR, 64, true);
+  const centerHole = circle2D(0, 0, centerPilotBoreR, 36, false);
 
-    const outPinLoops = [];
-    const nOut = Math.max(3, Math.round(inp.outputPinCount));
-    for (let m = 0; m < nOut; m++) {
-      const g = (2.0 * Math.PI * m) / nOut;
-      const pLoop = circle2D(inp.outputPitchRadius_mm * Math.cos(g), inp.outputPitchRadius_mm * Math.sin(g), pinR, 28, true);
-      outPinLoops.push(pLoop);
-      addCapFace(pCarrier, { outer: pLoop, holes: [] }, zPin0, false);
-      addSideWall(pCarrier, pLoop, zPin0, zFlg0, true);
-    }
-
-    addCapFace(pCarrier, { outer: flangeOut, holes: [centerHole, ...outPinLoops.map(pl => ensureWinding([...pl], false))] }, zFlg0, false);
-    addSideWall(pCarrier, flangeOut, zFlg0, zFlg1, true);
-    addCapFace(pCarrier, { outer: flangeOut, holes: [ensureWinding([...hubOut], false)] }, zFlg1, true);
-    addSideWall(pCarrier, hubOut, zFlg1, zHub1, true);
-    addSideWall(pCarrier, centerHole, zFlg0, zHub1, false);
-
-    const mountBoltR = (centerPilotBoreR + hubR) * 0.5;
-    const mountHoles = [];
-    if (hubR - centerPilotBoreR >= 6.0 && zHub1 - zFlg1 > 2.5) {
-      const zHoleBot = zFlg1 + 0.5;
-      for (let k = 0; k < 4; k++) {
-        const a = (2.0 * Math.PI * k) / 4.0 + Math.PI * 0.25;
-        const mh = circle2D(mountBoltR * Math.cos(a), mountBoltR * Math.sin(a), 1.7, 16, false);
-        mountHoles.push(mh);
-        addSideWall(pCarrier, mh, zHoleBot, zHub1, false);
-        addCapFace(pCarrier, { outer: ensureWinding([...mh], true), holes: [] }, zHoleBot, true);
-      }
-    }
-    addCapFace(pCarrier, { outer: hubOut, holes: [centerHole, ...mountHoles] }, zHub1, true);
-    parts.push(pCarrier);
+  const outPinLoops = [];
+  const nOut = Math.max(3, Math.round(inp.outputPinCount));
+  for (let m = 0; m < nOut; m++) {
+    const g = (2.0 * Math.PI * m) / nOut;
+    const pLoop = circle2D(inp.outputPitchRadius_mm * Math.cos(g), inp.outputPitchRadius_mm * Math.sin(g), pinR, 28, true);
+    outPinLoops.push(pLoop);
+    addCapFace(pCarrier, { outer: pLoop, holes: [] }, zPin0, false);
+    addSideWall(pCarrier, pLoop, zPin0, zFlg0, true);
   }
 
-  // 8. 08_housing_cover
+  addCapFace(pCarrier, { outer: flangeOut, holes: [centerHole, ...outPinLoops.map(pl => ensureWinding([...pl], false))] }, zFlg0, false);
+  addSideWall(pCarrier, flangeOut, zFlg0, zFlg1, true);
+  addCapFace(pCarrier, { outer: flangeOut, holes: [ensureWinding([...hubOut], false)] }, zFlg1, true);
+  addSideWall(pCarrier, hubOut, zFlg1, zHub1, true);
+  addSideWall(pCarrier, centerHole, zFlg0, zHub1, false);
+
+  const mountBoltR = (centerPilotBoreR + hubR) * 0.5;
+  const mountHoles = [];
+  if (hubR - centerPilotBoreR >= 6.0 && zHub1 - zFlg1 > 2.5) {
+    const zHoleBot = zFlg1 + 0.5;
+    for (let k = 0; k < 4; k++) {
+      const a = (2.0 * Math.PI * k) / 4.0 + Math.PI * 0.25;
+      const mh = circle2D(mountBoltR * Math.cos(a), mountBoltR * Math.sin(a), 1.7, 16, false);
+      mountHoles.push(mh);
+      addSideWall(pCarrier, mh, zHoleBot, zHub1, false);
+      addCapFace(pCarrier, { outer: ensureWinding([...mh], true), holes: [] }, zHoleBot, true);
+    }
+  }
+  addCapFace(pCarrier, { outer: hubOut, holes: [centerHole, ...mountHoles] }, zHub1, true);
+  return pCarrier;
+}
+
+function buildHousingCover(inp, r, outerR, boltCircleR, coverZ0, ringPinsZ1, housingTopZ, explodeZ) {
+  const boreSegs = 64, pinSegs = 24, outerSegs = 96;
   const pCover = {
     fileSlug: '08_housing_cover',
     displayName: '08 Ust Kapak (Rulman Yatagi)',
     material: r.discSteel.name,
     colorHex: 0x556e8c, opacity: 0.70,
-    assembledOffset: { x: 0, y: 0, z: st.coverZ0 }, explodeZ: 34.0, animGroup: 0,
+    assembledOffset: { x: 0, y: 0, z: coverZ0 }, explodeZ, animGroup: 0,
     faces: [], triangles: []
   };
-  {
-    const hTotal = inp.coverThickness_mm;
-    const hLip = st.coverLipHeight;
-    const bearR = r.outputBearing.od * 0.5 + 0.05;
-    const lipR = bearR - 1.5;
-    const sockDepth = Math.min(st.ringPinsZ1 - st.housingTopZ, hTotal * 0.45);
-    const hasPinSockets = sockDepth > 0.3 && (r.rw - r.rp - 0.3 > bearR + 0.3);
+  const hTotal = inp.coverThickness_mm;
+  const hLip = Math.max(1.5, inp.coverThickness_mm - r.outputBearing.width);
+  const bearR = r.outputBearing.od * 0.5 + 0.05;
+  const lipR = bearR - 1.5;
+  const sockDepth = Math.min(ringPinsZ1 - housingTopZ, hTotal * 0.45);
+  const hasPinSockets = sockDepth > 0.3 && (r.rw - r.rp - 0.3 > bearR + 0.3);
 
-    const outerCircle = circle2D(0, 0, r.housingOuterR, outerSegs, true);
-    const casingBolts = casingBoltHoles(inp, r, false);
-    const lipHole = circle2D(0, 0, lipR, boreSegs, false);
-    const bearHole = circle2D(0, 0, bearR, boreSegs, false);
+  const outerCircle = circle2D(0, 0, outerR, outerSegs, true);
+  const casingBolts = casingBoltHoles(inp, boltCircleR, false);
+  const lipHole = circle2D(0, 0, lipR, boreSegs, false);
+  const bearHole = circle2D(0, 0, bearR, boreSegs, false);
 
-    addSideWall(pCover, outerCircle, 0.0, hTotal, true);
-    for (const cb of casingBolts) addSideWall(pCover, cb, 0.0, hTotal, false);
+  addSideWall(pCover, outerCircle, 0.0, hTotal, true);
+  for (const cb of casingBolts) addSideWall(pCover, cb, 0.0, hTotal, false);
 
-    const pinSockets = [];
-    if (hasPinSockets) {
-      for (let j = 0; j < r.zp; j++) {
-        const a = (2.0 * Math.PI * j) / r.zp;
-        const sock = circle2D(r.rw * Math.cos(a), r.rw * Math.sin(a), r.rp + 0.05, pinSegs, false);
-        pinSockets.push(sock);
-        addSideWall(pCover, sock, 0.0, sockDepth, false);
-        addCapFace(pCover, { outer: ensureWinding([...sock], true), holes: [] }, sockDepth, false);
-      }
+  const pinSockets = [];
+  if (hasPinSockets) {
+    for (let j = 0; j < r.zp; j++) {
+      const a = (2.0 * Math.PI * j) / r.zp;
+      const sock = circle2D(r.rw * Math.cos(a), r.rw * Math.sin(a), r.rp + 0.05, pinSegs, false);
+      pinSockets.push(sock);
+      addSideWall(pCover, sock, 0.0, sockDepth, false);
+      addCapFace(pCover, { outer: ensureWinding([...sock], true), holes: [] }, sockDepth, false);
     }
-    addCapFace(pCover, { outer: outerCircle, holes: [lipHole, ...casingBolts, ...pinSockets] }, 0.0, false);
-    addSideWall(pCover, lipHole, 0.0, hLip, false);
-    addCapFace(pCover, { outer: ensureWinding([...bearHole], true), holes: [lipHole] }, hLip, true);
-    addSideWall(pCover, bearHole, hLip, hTotal, false);
-    addCapFace(pCover, { outer: outerCircle, holes: [bearHole, ...casingBolts] }, hTotal, true);
-    parts.push(pCover);
   }
+  addCapFace(pCover, { outer: outerCircle, holes: [lipHole, ...casingBolts, ...pinSockets] }, 0.0, false);
+  addSideWall(pCover, lipHole, 0.0, hLip, false);
+  addCapFace(pCover, { outer: ensureWinding([...bearHole], true), holes: [lipHole] }, hLip, true);
+  addSideWall(pCover, bearHole, hLip, hTotal, false);
+  addCapFace(pCover, { outer: outerCircle, holes: [bearHole, ...casingBolts] }, hTotal, true);
+  return pCover;
+}
 
-  // 9. 09_bearings
-  const pBearings = {
-    fileSlug: '09_bearings',
-    displayName: '09 Rulmanlar (Eksantrik & Cikis)',
-    material: `${r.centerBearing.designation} + ${r.outputBearing.designation}`,
-    colorHex: 0x8c919b, opacity: 0.90,
-    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 27.0, animGroup: 0,
+function buildInterstageHousing(inp, r, r1, r2, st1, st2) {
+  const outerR = r.commonHousingOuterR;
+  const boltCircleR = r.commonBoltCircleR;
+  const boreSegs = 64, pinSegs = 24, outerSegs = 96;
+  const zAdapterH = st2.housingTopZ - st2.baseZ0;
+  const diaphragmH = st2.baseZ1 - st2.baseZ0;
+  const interBearR = r.interstageBearing.od * 0.5 + 0.05;
+
+  const pInt = {
+    fileSlug: '10_interstage_housing',
+    displayName: '10 Ara Kademe Govdesi',
+    material: r1.discSteel.name,
+    colorHex: 0x3f5570, opacity: 0.80,
+    assembledOffset: { x: 0, y: 0, z: st2.baseZ0 }, explodeZ: 0.0, animGroup: 0,
     faces: [], triangles: []
   };
-  addPrism(pBearings, {
-    outer: circle2D(r.e, 0, r.centerBearing.od * 0.5, 48, true),
-    holes: [circle2D(r.e, 0, r.centerBearing.bore * 0.5, 48, false)]
-  }, st.disc1Z0, st.disc1Z1);
-  if (inp.dualDisc) {
-    addPrism(pBearings, {
-      outer: circle2D(-r.e, 0, r.centerBearing.od * 0.5, 48, true),
-      holes: [circle2D(-r.e, 0, r.centerBearing.bore * 0.5, 48, false)]
-    }, st.disc2Z0, st.disc2Z1);
+
+  const outerCircle = circle2D(0, 0, outerR, outerSegs, true);
+  const casingBolts = casingBoltHoles(inp, boltCircleR, false);
+  const bearHole = circle2D(0, 0, interBearR, boreSegs, false);
+  const scalloped2 = scallopedHousingCavity(r2, false);
+
+  addSideWall(pInt, outerCircle, 0.0, zAdapterH, true);
+  for (const cb of casingBolts) addSideWall(pInt, cb, 0.0, zAdapterH, false);
+  addSideWall(pInt, bearHole, 0.0, diaphragmH, false);
+
+  // Underside Stage 1 pin sockets
+  const s1SockDepth = Math.min(st1.ringPinsZ1 - st1.housingTopZ, diaphragmH * 0.35);
+  const hasS1Sock = s1SockDepth > 0.3 && (r1.rw - r1.rp - 0.3 > interBearR + 0.3);
+  const s1Sockets = [];
+  if (hasS1Sock) {
+    for (let j = 0; j < r1.zp; j++) {
+      const a = (2.0 * Math.PI * j) / r1.zp;
+      const sock = circle2D(r1.rw * Math.cos(a), r1.rw * Math.sin(a), r1.rp + 0.05, pinSegs, false);
+      s1Sockets.push(sock);
+      addSideWall(pInt, sock, 0.0, s1SockDepth, false);
+      addCapFace(pInt, { outer: ensureWinding([...sock], true), holes: [] }, s1SockDepth, false);
+    }
   }
-  const obZ0 = st.coverZ0 + st.coverLipHeight;
-  addPrism(pBearings, {
-    outer: circle2D(0, 0, r.outputBearing.od * 0.5, 64, true),
-    holes: [circle2D(0, 0, r.outputBearing.bore * 0.5, 64, false)]
-  }, obZ0, obZ0 + r.outputBearing.width);
+  addCapFace(pInt, { outer: outerCircle, holes: [bearHole, ...casingBolts, ...s1Sockets] }, 0.0, false);
+
+  // Top Stage 2 pin sockets inside diaphragm
+  const s2SockDepth = Math.min(st2.baseZ1 - st2.ringPinsZ0, diaphragmH * 0.35);
+  const zS2SockBot = diaphragmH - s2SockDepth;
+  const hasS2Sock = s2SockDepth > 0.3 && (r2.rw - r2.rp - 0.4 > interBearR + 0.4);
+  const s2Sockets = [];
+  if (hasS2Sock) {
+    for (let j = 0; j < r2.zp; j++) {
+      const a = (2.0 * Math.PI * j) / r2.zp;
+      const sock = circle2D(r2.rw * Math.cos(a), r2.rw * Math.sin(a), r2.rp + 0.05, pinSegs, false);
+      s2Sockets.push(sock);
+      addSideWall(pInt, sock, zS2SockBot, diaphragmH, false);
+      addCapFace(pInt, { outer: ensureWinding([...sock], true), holes: [] }, zS2SockBot, true);
+    }
+  }
+  addCapFace(pInt, {
+    outer: ensureWinding([...scalloped2], true),
+    holes: [bearHole, ...s2Sockets]
+  }, diaphragmH, true);
+
+  addSideWall(pInt, scalloped2, diaphragmH, zAdapterH, false);
+  addCapFace(pInt, { outer: outerCircle, holes: [scalloped2, ...casingBolts] }, zAdapterH, true);
+  return pInt;
+}
+
+function buildInterstageShaft(inp, r, r1, r2, st1, st2) {
+  const pIS = {
+    fileSlug: '11_interstage_shaft',
+    displayName: '11 Ara Kademe Tasiyici + Kam Mili',
+    material: r1.shaftSteel.name,
+    colorHex: 0xd17b60, opacity: 1.0,
+    assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 4.0, animGroup: 5,
+    faces: [], triangles: []
+  };
+
+  const zPin0 = st1.outputPinsZ0, zFlg0 = st1.carrierFlangeZ0, zFlg1 = st1.carrierFlangeZ1;
+  const zCol0 = st2.eccentricCollarZ0, zC1_0 = st2.disc1Z0, zC1_1 = st2.disc1Z1;
+  const zC2_0 = inp.stage2DualDisc ? st2.disc2Z0 : st2.disc1Z1;
+  const zC2_1 = inp.stage2DualDisc ? st2.disc2Z1 : st2.disc1Z1;
+  const zTop = st2.eccentricPilotZ1;
+
+  const pinR1 = inp.outputPinDia_mm * 0.5;
+  const rFlange = r1.carrierFlangeR;
+  const rJournal = Math.min(rFlange - 1.0, r.interstageBearing.bore * 0.5);
+  const rCam2 = r2.centerBearing.bore * 0.5;
+  const rCollar2 = Math.max(rJournal + 1.0, rCam2 + r2.e + 1.2);
+  const rNeck2 = Math.max(3.0, rCam2 - r2.e - 0.15);
+  const rPilotBore = Math.max(3.5, Math.min(rJournal - 3.0, inp.inputShaftDia_mm * 0.5 + r1.e + 1.2));
+
+  const flangeOut = circle2D(0, 0, rFlange, 72, true);
+  const journalOut = circle2D(0, 0, rJournal, 64, true);
+  const centerBore = circle2D(0, 0, rPilotBore, 36, false);
+  const collar2Out = circle2D(0, 0, rCollar2, 64, true);
+  const cam1Out = circle2D(r2.e, 0, rCam2, 48, true);
+  const neckOut = circle2D(0, 0, rNeck2, 48, true);
+
+  // Stage 1 output drive pins
+  const outPinLoops = [];
+  const nOut1 = Math.max(3, Math.round(inp.outputPinCount));
+  for (let m = 0; m < nOut1; m++) {
+    const g = (2.0 * Math.PI * m) / nOut1;
+    const pLoop = circle2D(inp.outputPitchRadius_mm * Math.cos(g), inp.outputPitchRadius_mm * Math.sin(g), pinR1, 24, true);
+    outPinLoops.push(pLoop);
+    addCapFace(pIS, { outer: pLoop, holes: [] }, zPin0, false);
+    addSideWall(pIS, pLoop, zPin0, zFlg0, true);
+  }
+
+  // Stage 1 carrier flange (strictly outside journal & pins)
+  addCapFace(pIS, { outer: flangeOut, holes: [centerBore, ...outPinLoops.map(pl => ensureWinding([...pl], false))] }, zFlg0, false);
+  addSideWall(pIS, flangeOut, zFlg0, zFlg1, true);
+  addCapFace(pIS, { outer: flangeOut, holes: [ensureWinding([...journalOut], false)] }, zFlg1, true);
+  addSideWall(pIS, centerBore, zFlg0, zCol0, false);
+  addCapFace(pIS, { outer: ensureWinding([...centerBore], true), holes: [] }, zCol0, false); // closes pilot pocket top
+
+  // Interstage bearing journal
+  addSideWall(pIS, journalOut, zFlg1, zCol0, true);
+
+  // Stage 2 collar (rCollar2 > rJournal)
+  addCapFace(pIS, { outer: collar2Out, holes: [ensureWinding([...journalOut], false)] }, zCol0, false);
+  addSideWall(pIS, collar2Out, zCol0, zC1_0, true);
+  addCapFace(pIS, { outer: collar2Out, holes: [ensureWinding([...cam1Out], false)] }, zC1_0, true);
+
+  // Stage 2 Cam 1 (+e2)
+  addSideWall(pIS, cam1Out, zC1_0, zC1_1, true);
+  addCapFace(pIS, { outer: cam1Out, holes: [ensureWinding([...neckOut], false)] }, zC1_1, true);
+
+  if (inp.stage2DualDisc) {
+    addSideWall(pIS, neckOut, zC1_1, zC2_0, true);
+    const cam2Out = circle2D(-r2.e, 0, rCam2, 48, true);
+    addCapFace(pIS, { outer: cam2Out, holes: [ensureWinding([...neckOut], false)] }, zC2_0, false);
+    addSideWall(pIS, cam2Out, zC2_0, zC2_1, true);
+    addCapFace(pIS, { outer: cam2Out, holes: [ensureWinding([...neckOut], false)] }, zC2_1, true);
+    addSideWall(pIS, neckOut, zC2_1, zTop, true);
+  } else {
+    addSideWall(pIS, neckOut, zC1_1, zTop, true);
+  }
+  addCapFace(pIS, { outer: neckOut, holes: [] }, zTop, true);
+  return pIS;
+}
+
+export function buildAssembly(inp, r) {
+  if (!r.isTandem) {
+    const st = r.stackup;
+    const parts = [];
+    parts.push(buildHousingBase(inp, r, r.housingOuterR, r.housingBoltCircleR, -28.0));
+    parts.push(buildRingPinsPart('02_ring_pins', '02 Sabit Kasa Pimleri', inp, r, st.ringPinsZ0, st.ringPinsZ1, -14.0));
+    parts.push(buildDiscPart('03_cycloidal_disc_1', '03 Sikloidal Disk 1', r, false, inp.discWidth_mm, { x: r.e, y: 0, z: st.disc1Z0 }, -6.0, 2, 0xd7a546));
+    if (inp.dualDisc) {
+      parts.push(buildDiscPart('04_cycloidal_disc_2', '04 Sikloidal Disk 2 (180° Faz)', r, true, inp.discWidth_mm, { x: -r.e, y: 0, z: st.disc2Z0 }, 8.0, 3, 0x6eaf87));
+      parts.push(buildSpacerPart('06_spacer_ring', '06 Ara Bilezik (Spacer)', r, inp.spacerWidth_mm, st.spacerZ0, 1.0));
+    }
+    parts.push(buildEccentricInputShaft(inp, r, -19.0));
+    parts.push(buildOutputCarrier(inp, r, st, 19.0, 4));
+    parts.push(buildHousingCover(inp, r, r.housingOuterR, r.housingBoltCircleR, st.coverZ0, st.ringPinsZ1, st.housingTopZ, 34.0));
+
+    const pBearings = {
+      fileSlug: '09_bearings', displayName: '09 Rulmanlar (Eksantrik & Cikis)',
+      material: `${r.centerBearing.designation} + ${r.outputBearing.designation}`,
+      colorHex: 0x8c919b, opacity: 0.90, assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 27.0, animGroup: 0, faces: [], triangles: []
+    };
+    addPrism(pBearings, { outer: circle2D(r.e, 0, r.centerBearing.od * 0.5, 48, true), holes: [circle2D(r.e, 0, r.centerBearing.bore * 0.5, 48, false)] }, st.disc1Z0, st.disc1Z1);
+    if (inp.dualDisc) {
+      addPrism(pBearings, { outer: circle2D(-r.e, 0, r.centerBearing.od * 0.5, 48, true), holes: [circle2D(-r.e, 0, r.centerBearing.bore * 0.5, 48, false)] }, st.disc2Z0, st.disc2Z1);
+    }
+    const obZ0 = st.coverZ0 + st.coverLipHeight;
+    addPrism(pBearings, { outer: circle2D(0, 0, r.outputBearing.od * 0.5, 64, true), holes: [circle2D(0, 0, r.outputBearing.bore * 0.5, 64, false)] }, obZ0, obZ0 + r.outputBearing.width);
+    parts.push(pBearings);
+    return { input: inp, result: r, parts };
+  }
+
+  // ---- TANDEM 2-STAGE ASSEMBLY ----
+  const r1 = r.stage1, r2 = r.stage2, st1 = r1.stackup, st2 = r.st2, inp2 = r.inp2;
+  const parts = [];
+  parts.push(buildHousingBase(inp, r1, r.commonHousingOuterR, r.commonBoltCircleR, -45.0));
+  parts.push(buildRingPinsPart('02_ring_pins', '02 Kademe 1 Sabit Pimleri', inp, r1, st1.ringPinsZ0, st1.ringPinsZ1, -30.0));
+  parts.push(buildDiscPart('03_cycloidal_disc_1', '03 Kademe 1 Disk 1', r1, false, inp.discWidth_mm, { x: r1.e, y: 0, z: st1.disc1Z0 }, -20.0, 2, 0xd7a546));
+  if (inp.dualDisc) {
+    parts.push(buildDiscPart('04_cycloidal_disc_2', '04 Kademe 1 Disk 2 (180°)', r1, true, inp.discWidth_mm, { x: -r1.e, y: 0, z: st1.disc2Z0 }, -11.0, 3, 0x6eaf87));
+    parts.push(buildSpacerPart('06_spacer_ring', '06 Kademe 1 Ara Bilezik', r1, inp.spacerWidth_mm, st1.spacerZ0, -15.5));
+  }
+  parts.push(buildEccentricInputShaft(inp, r1, -36.0));
+  parts.push(buildInterstageHousing(inp, r, r1, r2, st1, st2));
+  parts.push(buildInterstageShaft(inp, r, r1, r2, st1, st2));
+  parts.push(buildRingPinsPart('12_stage2_ring_pins', '12 Kademe 2 Sabit Pimleri', inp2, r2, st2.ringPinsZ0, st2.ringPinsZ1, 14.0));
+  parts.push(buildDiscPart('13_stage2_disc_1', '13 Kademe 2 Disk 1', r2, false, inp.stage2DiscWidth, { x: r2.e, y: 0, z: st2.disc1Z0 }, 20.0, 6, 0xeab308));
+  if (inp.stage2DualDisc) {
+    parts.push(buildDiscPart('14_stage2_disc_2', '14 Kademe 2 Disk 2 (180°)', r2, true, inp.stage2DiscWidth, { x: -r2.e, y: 0, z: st2.disc2Z0 }, 30.0, 7, 0x34d399));
+    parts.push(buildSpacerPart('15_stage2_spacer', '15 Kademe 2 Ara Bilezik', r2, inp.stage2SpacerWidth, st2.spacerZ0, 25.0));
+  }
+  parts.push(buildOutputCarrier(inp2, r2, st2, 42.0, 8));
+  parts.push(buildHousingCover(inp2, r2, r.commonHousingOuterR, r.commonBoltCircleR, st2.coverZ0, st2.ringPinsZ1, st2.housingTopZ, 56.0));
+
+  const pBearings = {
+    fileSlug: '09_bearings', displayName: '09 Tum Rulmanlar (K1+Ara+K2+Cikis)',
+    material: `${r1.centerBearing.designation} + ${r.interstageBearing.designation} + ${r2.centerBearing.designation} + ${r2.outputBearing.designation}`,
+    colorHex: 0x8c919b, opacity: 0.90, assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 36.0, animGroup: 0, faces: [], triangles: []
+  };
+  addPrism(pBearings, { outer: circle2D(r1.e, 0, r1.centerBearing.od * 0.5, 48, true), holes: [circle2D(r1.e, 0, r1.centerBearing.bore * 0.5, 48, false)] }, st1.disc1Z0, st1.disc1Z1);
+  if (inp.dualDisc) addPrism(pBearings, { outer: circle2D(-r1.e, 0, r1.centerBearing.od * 0.5, 48, true), holes: [circle2D(-r1.e, 0, r1.centerBearing.bore * 0.5, 48, false)] }, st1.disc2Z0, st1.disc2Z1);
+  const ibZ0 = st2.baseZ0 + 0.5;
+  addPrism(pBearings, { outer: circle2D(0, 0, r.interstageBearing.od * 0.5, 56, true), holes: [circle2D(0, 0, r.interstageBearing.bore * 0.5, 56, false)] }, ibZ0, ibZ0 + r.interstageBearing.width);
+  addPrism(pBearings, { outer: circle2D(r2.e, 0, r2.centerBearing.od * 0.5, 48, true), holes: [circle2D(r2.e, 0, r2.centerBearing.bore * 0.5, 48, false)] }, st2.disc1Z0, st2.disc1Z1);
+  if (inp.stage2DualDisc) addPrism(pBearings, { outer: circle2D(-r2.e, 0, r2.centerBearing.od * 0.5, 48, true), holes: [circle2D(-r2.e, 0, r2.centerBearing.bore * 0.5, 48, false)] }, st2.disc2Z0, st2.disc2Z1);
+  const obZ0 = st2.coverZ0 + st2.coverLipHeight;
+  addPrism(pBearings, { outer: circle2D(0, 0, r2.outputBearing.od * 0.5, 64, true), holes: [circle2D(0, 0, r2.outputBearing.bore * 0.5, 64, false)] }, obZ0, obZ0 + r2.outputBearing.width);
   parts.push(pBearings);
 
   return { input: inp, result: r, parts };
@@ -641,9 +806,6 @@ export function validateMesh(name, triangles) {
   };
 }
 
-// =========================================================================
-// Binary STL Exporter
-// =========================================================================
 export function exportStlBinary(triangles, headerText = 'CycloReducto 2.0') {
   const valid = [];
   for (const [a, b, c] of triangles) {
@@ -673,16 +835,11 @@ export function exportAssemblyStl(asm) {
   const merged = [];
   for (const p of asm.parts) {
     const o = p.assembledOffset;
-    for (const [a, b, c] of p.triangles) {
-      merged.push([pt3Add(a, o), pt3Add(b, o), pt3Add(c, o)]);
-    }
+    for (const [a, b, c] of p.triangles) merged.push([pt3Add(a, o), pt3Add(b, o), pt3Add(c, o)]);
   }
-  return exportStlBinary(merged, 'CycloReducto 2.0 Full Assembly');
+  return exportStlBinary(merged, 'CycloReducto 2.0 Full Assembly - No Warranty');
 }
 
-// =========================================================================
-// ISO-10303-21 STEP AP214 Exporter
-// =========================================================================
 function stepFmt(v) {
   if (Math.abs(v) < 1e-11) v = 0.0;
   return Number(v.toFixed(7)).toString();
@@ -708,14 +865,12 @@ function splitConnectedShells(faces) {
     reg(faces[fi].outer);
     for (const h of faces[fi].holes) reg(h);
   }
-
   const visited = new Uint8Array(n);
   const comps = [];
   for (let i = 0; i < n; i++) {
     if (visited[i]) continue;
     visited[i] = 1;
-    const q = [i];
-    const comp = [];
+    const q = [i], comp = [];
     while (q.length > 0) {
       const cur = q.shift();
       comp.push(faces[cur]);
@@ -744,7 +899,7 @@ function writeStepCore(fileName, prodId, prodName, partEntries) {
   const lines = [
     'ISO-10303-21;',
     'HEADER;',
-    `FILE_DESCRIPTION(('CycloReducto 2.0 - ${prodName}'),'2;1');`,
+    `FILE_DESCRIPTION(('CycloReducto 2.0 - ${prodName} - EDUCATIONAL/PRELIMINARY ONLY, NO LIABILITY'),'2;1');`,
     `FILE_NAME('${fileName}','${new Date().toISOString().slice(0, 19)}',('Dr. Iskender OZKUL 2026'),('CycloReducto 2.0'),'CycloReducto 2.0','CycloReducto 2.0','');`,
     "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 }'));",
     'ENDSEC;',
@@ -775,10 +930,7 @@ function writeStepCore(fileName, prodId, prodName, partEntries) {
 
   const allBrepIds = [];
   for (const { part, offset } of partEntries) {
-    const vertMap = new Map();
-    const vpLookup = new Map();
-    const edgeMap = new Map();
-
+    const vertMap = new Map(), vpLookup = new Map(), edgeMap = new Map();
     const getVertex = raw => {
       const p = pt3Add(raw, offset);
       const k = qKey3(p);
@@ -790,7 +942,6 @@ function writeStepCore(fileName, prodId, prodName, partEntries) {
       vpLookup.set(vp, { cp, p });
       return vp;
     };
-
     const orientedEdge = (vpA, vpB) => {
       const key = vpA < vpB ? `${vpA}:${vpB}` : `${vpB}:${vpA}`;
       let ec = edgeMap.get(key);
@@ -806,7 +957,6 @@ function writeStepCore(fileName, prodId, prodName, partEntries) {
       }
       return add(`ORIENTED_EDGE('',*,*,#${ec.ecId},.${ec.a === vpA ? 'T' : 'F'}.)`);
     };
-
     const buildEdgeLoop = pts => {
       const vps = [];
       for (const p of pts) {
@@ -909,7 +1059,7 @@ export function exportDiscDxf(inp, r, isDisc2) {
 
 export function exportHousingBaseDxf(inp, r) {
   const out = dxfHeader([['HOUSING_OD', 7], ['SCALLOPED_WALL', 4], ['RING_PINS', 5], ['MOTOR_MOUNT', 2], ['CASING_BOLTS', 6], ['CENTER_BORE', 1]]);
-  dxfCircle(out, 'HOUSING_OD', 0, 0, r.housingOuterR);
+  dxfCircle(out, 'HOUSING_OD', 0, 0, r.commonHousingOuterR || r.housingOuterR);
   const wallInR = Math.max(r.tipRadius + r.e + 0.5, r.rw - 0.15 * r.rp);
   const sc = scallopedRing2D(r.rw, r.rp + 0.25, r.zp, wallInR, true);
   dxfPoly(out, 'SCALLOPED_WALL', sc.map(p => p.x), sc.map(p => p.y));
@@ -924,7 +1074,7 @@ export function exportHousingBaseDxf(inp, r) {
     const cy = mh.reduce((s, p) => s + p.y, 0) / mh.length;
     dxfCircle(out, 'MOTOR_MOUNT', cx, cy, r.motorMount.boltHoleDia_mm * 0.5);
   }
-  for (const cb of casingBoltHoles(inp, r, false)) {
+  for (const cb of casingBoltHoles(inp, r.commonBoltCircleR || r.housingBoltCircleR, false)) {
     const cx = cb.reduce((s, p) => s + p.x, 0) / cb.length;
     const cy = cb.reduce((s, p) => s + p.y, 0) / cb.length;
     dxfCircle(out, 'CASING_BOLTS', cx, cy, inp.housingBoltDia_mm * 0.5);
@@ -933,16 +1083,16 @@ export function exportHousingBaseDxf(inp, r) {
   return out.join('');
 }
 
-export function exportCoverDxf(inp, r) {
+export function exportCoverDxf(inp, r, outerR, boltCircleR) {
   const out = dxfHeader([['HOUSING_OD', 7], ['OUTPUT_BEARING_SEAT', 3], ['RING_PIN_SOCKETS', 5], ['CASING_BOLTS', 6]]);
-  dxfCircle(out, 'HOUSING_OD', 0, 0, r.housingOuterR);
+  dxfCircle(out, 'HOUSING_OD', 0, 0, outerR || r.housingOuterR);
   dxfCircle(out, 'OUTPUT_BEARING_SEAT', 0, 0, r.outputBearing.od * 0.5 + 0.05);
   dxfCircle(out, 'OUTPUT_BEARING_SEAT', 0, 0, r.outputBearing.od * 0.5 - 1.5);
   for (let j = 0; j < r.zp; j++) {
     const a = (2 * Math.PI * j) / r.zp;
     dxfCircle(out, 'RING_PIN_SOCKETS', r.rw * Math.cos(a), r.rw * Math.sin(a), r.rp + 0.05);
   }
-  for (const cb of casingBoltHoles(inp, r, false)) {
+  for (const cb of casingBoltHoles(inp, boltCircleR || r.housingBoltCircleR, false)) {
     const cx = cb.reduce((s, p) => s + p.x, 0) / cb.length;
     const cy = cb.reduce((s, p) => s + p.y, 0) / cb.length;
     dxfCircle(out, 'CASING_BOLTS', cx, cy, inp.housingBoltDia_mm * 0.5);
@@ -976,7 +1126,7 @@ export function exportCarrierDxf(inp, r) {
 
 export function exportAssemblyDxf(inp, r) {
   const out = dxfHeader([['HOUSING', 8], ['RING_PINS', 5], ['DISC_1', 2], ['DISC_2', 3], ['OUTPUT_PINS', 6], ['SHAFT', 1]]);
-  dxfCircle(out, 'HOUSING', 0, 0, r.housingOuterR);
+  dxfCircle(out, 'HOUSING', 0, 0, r.commonHousingOuterR || r.housingOuterR);
   for (let j = 0; j < r.zp; j++) {
     const a = (2 * Math.PI * j) / r.zp;
     dxfCircle(out, 'RING_PINS', r.rw * Math.cos(a), r.rw * Math.sin(a), r.rp);
@@ -999,23 +1149,26 @@ export function exportAssemblyDxf(inp, r) {
 }
 
 export function exportBomCsv(r) {
-  const rows = ['ItemNo,PartName,Qty,StandardOrMaterial,Dimensions'];
+  const rows = [`# ${DISCLAIMER_SHORT_TR}`, 'ItemNo,PartName,Qty,StandardOrMaterial,Dimensions'];
   for (const b of r.bom) rows.push(`${b.itemNo},"${b.partName}",${b.qty},"${b.material}","${b.dimensions}"`);
   return rows.join('\n');
 }
 
 export function exportDesignJson(inp, r) {
   return JSON.stringify({
+    disclaimer: DISCLAIMER_SHORT_TR,
     preset: inp.presetName,
+    tandemMode: !!r.isTandem,
+    totalRatio: r.totalRatio,
     performance: { torqueOut_Nm: inp.torqueOut_Nm, n1_rpm: inp.n1_rpm, lifeHours: inp.lifeHours, safety: inp.safety, appFactor: inp.appFactor },
-    geometry: {
+    stage1: {
       zp: r.zp, zc: r.zc, toothDiff: r.toothDiff, stageRatio: r.stageRatio, rw: r.rw, e: r.e,
-      ringPinDia: 2 * r.rp, dr: r.dr, shorteningRatio_K1: r.shorteningRatio_K1, ren: r.ren,
-      maxAllowedRollerRadius: r.maxAllowedRollerRadius, tipRadius: r.tipRadius, rootRadius: r.rootRadius, boreRadius: r.boreRadius,
-      dualDisc: inp.dualDisc, discWidth_mm: inp.discWidth_mm, spacerWidth_mm: inp.spacerWidth_mm,
-      outputPinCount: inp.outputPinCount, outputPinDia_mm: inp.outputPinDia_mm, outputPitchRadius_mm: inp.outputPitchRadius_mm,
-      outputHoleDia_mm: r.outputHoleDia_mm, housingOuterR: r.housingOuterR, totalHeight_mm: r.totalHeight_mm
+      ringPinDia: 2 * r.rp, dr: r.dr, shorteningRatio_K1: r.shorteningRatio_K1, ren: r.ren
     },
+    stage2: r.isTandem ? {
+      zp: r.stage2.zp, zc: r.stage2.zc, toothDiff: r.stage2.toothDiff, stageRatio: r.stage2.stageRatio,
+      rw: r.stage2.rw, e: r.stage2.e, ringPinDia: 2 * r.stage2.rp
+    } : null,
     kinematics: {
       verified: r.kinematicVerified,
       disc1MinPinClearance_mm: r.disc1MinPinClearance_mm,
@@ -1026,7 +1179,7 @@ export function exportDesignJson(inp, r) {
 }
 
 // =========================================================================
-// Pure-JS Zero-Dependency ZIP Builder (STORE + IEEE 802.3 CRC32)
+// Pure-JS Zero-Dependency ZIP Builder
 // =========================================================================
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -1046,10 +1199,8 @@ function crc32(bytes) {
 
 export function buildZip(entries) {
   const te = new TextEncoder();
-  const localChunks = [];
-  const centralChunks = [];
+  const localChunks = [], centralChunks = [];
   let offset = 0;
-
   for (const { name, data } of entries) {
     const nameBytes = te.encode(name);
     const body = data instanceof Uint8Array ? data : te.encode(String(data));
@@ -1057,38 +1208,17 @@ export function buildZip(entries) {
 
     const lh = new Uint8Array(30 + nameBytes.length);
     const lv = new DataView(lh.buffer);
-    lv.setUint32(0, 0x04034b50, true);
-    lv.setUint16(4, 20, true);
-    lv.setUint16(6, 0x0800, true); // UTF-8
-    lv.setUint16(8, 0, true); // STORE
-    lv.setUint16(10, 0, true);
-    lv.setUint16(12, 0x5421, true);
-    lv.setUint32(14, crc, true);
-    lv.setUint32(18, body.length, true);
-    lv.setUint32(22, body.length, true);
-    lv.setUint16(26, nameBytes.length, true);
-    lv.setUint16(28, 0, true);
-    lh.set(nameBytes, 30);
+    lv.setUint32(0, 0x04034b50, true); lv.setUint16(4, 20, true); lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true); lv.setUint16(12, 0x5421, true); lv.setUint32(14, crc, true);
+    lv.setUint32(18, body.length, true); lv.setUint32(22, body.length, true);
+    lv.setUint16(26, nameBytes.length, true); lh.set(nameBytes, 30);
 
     const ch = new Uint8Array(46 + nameBytes.length);
     const cv = new DataView(ch.buffer);
-    cv.setUint32(0, 0x02014b50, true);
-    cv.setUint16(4, 20, true);
-    cv.setUint16(6, 20, true);
-    cv.setUint16(8, 0x0800, true);
-    cv.setUint16(10, 0, true);
-    cv.setUint16(12, 0, true);
-    cv.setUint16(14, 0x5421, true);
-    cv.setUint32(16, crc, true);
-    cv.setUint32(20, body.length, true);
-    cv.setUint32(24, body.length, true);
-    cv.setUint16(28, nameBytes.length, true);
-    cv.setUint16(30, 0, true);
-    cv.setUint16(32, 0, true);
-    cv.setUint16(34, 0, true);
-    cv.setUint16(36, 0, true);
-    cv.setUint32(38, 0, true);
-    cv.setUint32(42, offset, true);
+    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true);
+    cv.setUint16(8, 0x0800, true); cv.setUint16(12, 0x5421, true); cv.setUint32(16, crc, true);
+    cv.setUint32(20, body.length, true); cv.setUint32(24, body.length, true);
+    cv.setUint16(28, nameBytes.length, true); cv.setUint32(42, offset, true);
     ch.set(nameBytes, 46);
 
     localChunks.push(lh, body);
@@ -1100,13 +1230,10 @@ export function buildZip(entries) {
   const eocd = new Uint8Array(22);
   const ev = new DataView(eocd.buffer);
   ev.setUint32(0, 0x06054b50, true);
-  ev.setUint16(8, entries.length, true);
-  ev.setUint16(10, entries.length, true);
-  ev.setUint32(12, centralSize, true);
-  ev.setUint32(16, offset, true);
+  ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, centralSize, true); ev.setUint32(16, offset, true);
 
-  const totalSize = offset + centralSize + eocd.length;
-  const out = new Uint8Array(totalSize);
+  const out = new Uint8Array(offset + centralSize + eocd.length);
   let pos = 0;
   for (const c of localChunks) { out.set(c, pos); pos += c.length; }
   for (const c of centralChunks) { out.set(c, pos); pos += c.length; }
@@ -1123,12 +1250,25 @@ export function buildFullPackageEntries(asm) {
   }
   files.push({ name: 'stl/00_full_assembly.stl', data: exportAssemblyStl(asm) });
   files.push({ name: 'step/00_full_assembly.step', data: exportAssemblyStep(asm) });
-  files.push({ name: 'dxf/03_cycloidal_disc_1.dxf', data: exportDiscDxf(inp, r, false) });
-  if (inp.dualDisc) files.push({ name: 'dxf/04_cycloidal_disc_2.dxf', data: exportDiscDxf(inp, r, true) });
-  files.push({ name: 'dxf/01_housing_base.dxf', data: exportHousingBaseDxf(inp, r) });
-  files.push({ name: 'dxf/08_housing_cover.dxf', data: exportCoverDxf(inp, r) });
-  files.push({ name: 'dxf/07_output_carrier.dxf', data: exportCarrierDxf(inp, r) });
-  files.push({ name: 'dxf/00_assembly_2d.dxf', data: exportAssemblyDxf(inp, r) });
+
+  if (!r.isTandem) {
+    files.push({ name: 'dxf/03_cycloidal_disc_1.dxf', data: exportDiscDxf(inp, r, false) });
+    if (inp.dualDisc) files.push({ name: 'dxf/04_cycloidal_disc_2.dxf', data: exportDiscDxf(inp, r, true) });
+    files.push({ name: 'dxf/01_housing_base.dxf', data: exportHousingBaseDxf(inp, r) });
+    files.push({ name: 'dxf/08_housing_cover.dxf', data: exportCoverDxf(inp, r) });
+    files.push({ name: 'dxf/07_output_carrier.dxf', data: exportCarrierDxf(inp, r) });
+    files.push({ name: 'dxf/00_assembly_2d.dxf', data: exportAssemblyDxf(inp, r) });
+  } else {
+    const r1 = r.stage1, r2 = r.stage2, inp2 = r.inp2;
+    files.push({ name: 'dxf/01_housing_base.dxf', data: exportHousingBaseDxf(inp, { ...r1, commonHousingOuterR: r.commonHousingOuterR, commonBoltCircleR: r.commonBoltCircleR }) });
+    files.push({ name: 'dxf/03_cycloidal_disc_1.dxf', data: exportDiscDxf(inp, r1, false) });
+    if (inp.dualDisc) files.push({ name: 'dxf/04_cycloidal_disc_2.dxf', data: exportDiscDxf(inp, r1, true) });
+    files.push({ name: 'dxf/13_stage2_disc_1.dxf', data: exportDiscDxf(inp2, r2, false) });
+    if (inp.stage2DualDisc) files.push({ name: 'dxf/14_stage2_disc_2.dxf', data: exportDiscDxf(inp2, r2, true) });
+    files.push({ name: 'dxf/08_housing_cover.dxf', data: exportCoverDxf(inp2, r2, r.commonHousingOuterR, r.commonBoltCircleR) });
+    files.push({ name: 'dxf/07_output_carrier.dxf', data: exportCarrierDxf(inp2, r2) });
+    files.push({ name: 'dxf/00_assembly_2d.dxf', data: exportAssemblyDxf(inp2, { ...r2, commonHousingOuterR: r.commonHousingOuterR }) });
+  }
   files.push({ name: 'report.txt', data: r.report });
   files.push({ name: 'bom.csv', data: exportBomCsv(r) });
   files.push({ name: 'design_params.json', data: exportDesignJson(inp, r) });

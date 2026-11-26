@@ -307,6 +307,7 @@ public static class Exporters
     public static void WriteBomCsv(string path, DesignResult r)
     {
         var sb = new StringBuilder();
+        sb.AppendLine($"# {LegalNotice.ShortTr}");
         sb.AppendLine("ItemNo,PartName,Qty,StandardOrMaterial,Dimensions");
         foreach (var b in r.BomItems)
         {
@@ -319,7 +320,10 @@ public static class Exporters
     {
         var payload = new
         {
+            disclaimer = LegalNotice.ShortTr,
             preset = inp.PresetName,
+            tandemMode = r.IsTandem,
+            totalRatio = r.TotalRatio,
             performance = new { inp.TorqueOut_Nm, inp.N1_rpm, inp.LifeHours, inp.Safety, inp.AppFactor },
             geometry = new
             {
@@ -330,6 +334,11 @@ public static class Exporters
                 inp.OutputPinCount, inp.OutputPinDia_mm, inp.OutputPitchRadius_mm, r.OutputHoleDia_mm,
                 r.InnerWeb_mm, r.OuterWeb_mm, r.AdjacentHoleWeb_mm, r.HousingOuterR, r.TotalHeight_mm
             },
+            stage2 = r.IsTandem && r.Stage2 != null ? new
+            {
+                r.Stage2.Zp, r.Stage2.Zc, r.Stage2.ToothDiff, r.Stage2.StageRatio,
+                r.Stage2.Rw, r.Stage2.e, ringPinDia = 2 * r.Stage2.rp
+            } : null,
             kinematics = new
             {
                 r.KinematicVerified,
@@ -388,32 +397,28 @@ public static class Exporters
         written.Add(asmStep);
 
         // Multi-layer DXFs
-        string dxf1 = Path.Combine(dxfDir, "03_cycloidal_disc_1.dxf");
-        WriteDiscDxf(dxf1, inp, r, false);
-        written.Add(dxf1);
+        var r1 = r.IsTandem && r.Stage1 != null ? r.Stage1 : r;
+        var r2 = r.IsTandem && r.Stage2 != null ? r.Stage2 : r;
+        var inp2 = r.IsTandem && r.Stage2Input != null ? r.Stage2Input : inp;
 
-        if (inp.DualDisc)
+        void AddDxf(string name, Action<string> writeFn)
         {
-            string dxf2 = Path.Combine(dxfDir, "04_cycloidal_disc_2.dxf");
-            WriteDiscDxf(dxf2, inp, r, true);
-            written.Add(dxf2);
+            string p = Path.Combine(dxfDir, name);
+            writeFn(p);
+            written.Add(p);
         }
 
-        string dxfBase = Path.Combine(dxfDir, "01_housing_base.dxf");
-        WriteHousingBaseDxf(dxfBase, inp, r);
-        written.Add(dxfBase);
-
-        string dxfCov = Path.Combine(dxfDir, "08_housing_cover.dxf");
-        WriteCoverDxf(dxfCov, inp, r);
-        written.Add(dxfCov);
-
-        string dxfCar = Path.Combine(dxfDir, "07_output_carrier.dxf");
-        WriteCarrierDxf(dxfCar, inp, r);
-        written.Add(dxfCar);
-
-        string dxfAsm = Path.Combine(dxfDir, "00_assembly_2d.dxf");
-        WriteAssemblyDxf(dxfAsm, inp, r);
-        written.Add(dxfAsm);
+        AddDxf("03_cycloidal_disc_1.dxf", p => WriteDiscDxf(p, inp, r1, false));
+        if (inp.DualDisc) AddDxf("04_cycloidal_disc_2.dxf", p => WriteDiscDxf(p, inp, r1, true));
+        if (r.IsTandem)
+        {
+            AddDxf("13_stage2_disc_1.dxf", p => WriteDiscDxf(p, inp2, r2, false));
+            if (inp.Stage2DualDisc) AddDxf("14_stage2_disc_2.dxf", p => WriteDiscDxf(p, inp2, r2, true));
+        }
+        AddDxf("01_housing_base.dxf", p => WriteHousingBaseDxf(p, inp, r1));
+        AddDxf("08_housing_cover.dxf", p => WriteCoverDxf(p, inp2, r2));
+        AddDxf("07_output_carrier.dxf", p => WriteCarrierDxf(p, inp2, r2));
+        AddDxf("00_assembly_2d.dxf", p => WriteAssemblyDxf(p, inp2, r2));
 
         // Engineering report, BOM & JSON
         string repPath = Path.Combine(outDir, "report.txt");

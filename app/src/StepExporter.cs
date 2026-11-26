@@ -221,6 +221,9 @@ public static class StepExporter
         WriteStepCore(path, "cycloidal_assembly", "CycloReducto 2.0 Full Reducer Assembly", items);
     }
 
+    static string CleanAscii(string s) =>
+        new string((s ?? "").Replace("°", " deg").Where(c => c >= 32 && c <= 126).ToArray());
+
     static void WriteStepCore(
         string path,
         string prodId,
@@ -228,10 +231,12 @@ public static class StepExporter
         IReadOnlyList<(SolidPart Part, Pt3 Offset)> parts)
     {
         var s = new StepWriter();
-        string fileName = Path.GetFileName(path);
+        string fileName = CleanAscii(Path.GetFileName(path));
+        prodId = CleanAscii(prodId);
+        prodName = CleanAscii(prodName);
 
         s.Sb.Append("ISO-10303-21;\nHEADER;\n");
-        s.Sb.Append($"FILE_DESCRIPTION(('CycloReducto 2.0 - {prodName}'),'2;1');\n");
+        s.Sb.Append($"FILE_DESCRIPTION(('CycloReducto 2.0 - {prodName} - EDUCATIONAL/PRELIMINARY ONLY, NO LIABILITY'),'2;1');\n");
         s.Sb.Append($"FILE_NAME('{fileName}','{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ss}',('Dr. Iskender OZKUL 2026'),('CycloReducto 2.0'),'CycloReducto 2.0','CycloReducto 2.0','');\n");
         s.Sb.Append("FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 }'));\nENDSEC;\nDATA;\n");
 

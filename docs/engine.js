@@ -1,5 +1,14 @@
-// CycloReducto 2.0 — Engineering Calculation, Exact Epitrochoid & 360° Kinematic Verifier
+// CycloReducto 2.0 — Engineering Calculation, Single & Two-Stage (Tandem) Cycloidal Engine & 360° Kinematic Verifier
 // Author: Dr. Iskender OZKUL (2026)
+
+export const DISCLAIMER_SHORT_TR =
+  'SORUMLULUK REDDI: Bu yazilim/simulasyon ve uretilen CAD/muhendislik ciktilari yalnizca egitim ve on tasarim amaclidir; uretim, kullanim veya dogabilecek hicbir hasar/kayiptan sorumluluk kabul edilmez.';
+
+export const DISCLAIMER_TR =
+  'YASAL UYARI VE SORUMLULUK REDDI (DISCLAIMER)\n' +
+  '1. Bu yazilim, web simulasyonu, hesaplamalar, 2B/3B goruntuler ve disa aktarilan tum CAD dosyalari (STL, STEP, DXF, BOM, rapor) yalnizca egitim, arastirma ve on tasarim amacli saglanmaktadir.\n' +
+  '2. Uretilen geometriler ve mukavemet/rulman omru tahminleri analitik yaklasimlara dayanir; gercek uretim toleranslari, isil islem, yaglama, montaj hatalari, dinamik darbe yukleri ve malzeme kusurlarini kapsamaz.\n' +
+  '3. Bu yazilimin veya ciktilarinin kullanilmasi sonucu olusabilecek mekanik ariza, is kazasi, maddi zarar veya veri kaybindan yazar ve katki saglayanlar hicbir sekilde sorumlu tutulamaz. Tum sorumluluk ve nihai muhendislik dogrulamasi kullaniciya aittir.';
 
 export const CATALOG = {
   ballBearings: [
@@ -87,8 +96,26 @@ export const CATALOG = {
   }
 };
 
+const STAGE2_DEFAULTS = {
+  tandemMode: false,
+  stage2Pins: 16,
+  stage2ToothDiff: 1,
+  stage2Rw: 48.0,
+  stage2Ecc: 1.5,
+  stage2RingPinDia: 8.0,
+  stage2DualDisc: true,
+  stage2DiscWidth: 7.0,
+  stage2SpacerWidth: 2.0,
+  stage2OutPinCount: 6,
+  stage2OutPinDia: 10.0,
+  stage2OutPitchR: 29.0,
+  stage2CenterBearingName: '6804-2RS',
+  interstageBearingName: '6806-2RS',
+};
+
 export const PRESETS = {
   nema17: {
+    ...STAGE2_DEFAULTS,
     key: 'nema17',
     presetName: 'NEMA 17 29:1 (Referans)',
     torqueOut_Nm: 12.0, n1_rpm: 300.0, lifeHours: 10000.0, safety: 1.5, appFactor: 1.5,
@@ -103,6 +130,7 @@ export const PRESETS = {
     profileSegments: 720,
   },
   nema23: {
+    ...STAGE2_DEFAULTS,
     key: 'nema23',
     presetName: 'NEMA 23 19:1 (Orta Tork)',
     torqueOut_Nm: 35.0, n1_rpm: 400.0, lifeHours: 12000.0, safety: 1.5, appFactor: 1.6,
@@ -117,6 +145,7 @@ export const PRESETS = {
     profileSegments: 720,
   },
   industrial: {
+    ...STAGE2_DEFAULTS,
     key: 'industrial',
     presetName: 'Endustriyel Rulmanli 11:1',
     torqueOut_Nm: 50.0, n1_rpm: 600.0, lifeHours: 15000.0, safety: 1.5, appFactor: 1.75,
@@ -131,6 +160,7 @@ export const PRESETS = {
     profileSegments: 720,
   },
   duallobe: {
+    ...STAGE2_DEFAULTS,
     key: 'duallobe',
     presetName: 'Ikili Lob 12:1 (k=2)',
     torqueOut_Nm: 25.0, n1_rpm: 300.0, lifeHours: 10000.0, safety: 1.5, appFactor: 1.5,
@@ -145,6 +175,7 @@ export const PRESETS = {
     profileSegments: 720,
   },
   oddpin: {
+    ...STAGE2_DEFAULTS,
     key: 'oddpin',
     presetName: 'Tek Pim Testi 12:1 (Zp=13)',
     torqueOut_Nm: 18.0, n1_rpm: 300.0, lifeHours: 10000.0, safety: 1.5, appFactor: 1.5,
@@ -157,6 +188,27 @@ export const PRESETS = {
     discSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)', shaftSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)',
     autoBearings: false, rollerBearingName: '6802-2RS', centerBearingName: '6903-2RS', outputBearingName: '6808-2RS',
     profileSegments: 720,
+  },
+  tandem165: {
+    key: 'tandem165',
+    presetName: 'Tandem 2-Kademe 165:1 (11x15)',
+    tandemMode: true,
+    torqueOut_Nm: 45.0, n1_rpm: 600.0, lifeHours: 10000.0, safety: 1.5, appFactor: 1.5,
+    // Stage 1 (11:1)
+    pins: 12, toothDiff: 1, ringPitchRadius_mm: 38.0, eccentricity_mm: 1.2,
+    useBearingRollers: false, ringPinDia_mm: 6.0, profileClearance_mm: 0.05,
+    dualDisc: true, discWidth_mm: 5.0, spacerWidth_mm: 1.5,
+    outputPinCount: 6, outputPinDia_mm: 6.0, outputPitchRadius_mm: 23.0, outputHoleClearance_mm: 0.05,
+    motorMountName: 'NEMA 17', inputShaftDia_mm: 5.0, housingWall_mm: 6.0, baseThickness_mm: 8.0, coverThickness_mm: 10.0,
+    housingBoltCount: 8, housingBoltDia_mm: 4.5,
+    discSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)', shaftSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)',
+    autoBearings: false, rollerBearingName: '6802-2RS', centerBearingName: '6802-2RS', outputBearingName: '6809-2RS',
+    profileSegments: 720,
+    // Stage 2 (15:1)
+    stage2Pins: 16, stage2ToothDiff: 1, stage2Rw: 48.0, stage2Ecc: 1.5,
+    stage2RingPinDia: 8.0, stage2DualDisc: true, stage2DiscWidth: 7.0, stage2SpacerWidth: 2.0,
+    stage2OutPinCount: 6, stage2OutPinDia: 10.0, stage2OutPitchR: 29.0,
+    stage2CenterBearingName: '6804-2RS', interstageBearingName: '6806-2RS'
   }
 };
 
@@ -452,12 +504,10 @@ export function autoSelectBearings(inp) {
   if (output) inp.outputBearingName = output.designation;
 }
 
-export function computeDesign(rawInp) {
-  const inp = { ...rawInp };
+function computeStageCore(inp, stageLabel, checkCamWall = true) {
   const motorMount = CATALOG.findMotorMount(inp.motorMountName);
   const discSteel = CATALOG.findMaterial(inp.discSteelName);
   const shaftSteel = CATALOG.findMaterial(inp.shaftSteelName);
-  if (inp.autoBearings) autoSelectBearings(inp);
   const rollerBearing = CATALOG.findBearing(inp.rollerBearingName);
   const centerBearing = CATALOG.findBearing(inp.centerBearingName);
   const outputBearing = CATALOG.findBearing(inp.outputBearingName);
@@ -531,7 +581,6 @@ export function computeDesign(rawInp) {
 
   verifyKinematics(inp, r);
 
-  // Housing & axial stackup
   const housingMinInner = tipRadius + e + 1.0;
   r.housingInnerR = Math.max(housingMinInner, rw + rp + 0.5);
   let boltCircleR = rw + rp + Math.max(3.0, inp.housingBoltDia_mm * 0.9);
@@ -545,12 +594,7 @@ export function computeDesign(rawInp) {
   r.housingBoltCircleR = boltCircleR;
   r.carrierFlangeR = Math.min(r.housingInnerR - 1.5, inp.outputPitchRadius_mm + inp.outputPinDia_mm / 2.0 + 3.0);
 
-  const st = {
-    baseZ0: 0.0,
-    baseZ1: inp.baseThickness_mm,
-    baseClearance: 0.4,
-    topClearance: 0.4
-  };
+  const st = { baseZ0: 0.0, baseZ1: inp.baseThickness_mm, baseClearance: 0.4, topClearance: 0.4 };
   st.disc1Z0 = st.baseZ1 + st.baseClearance;
   st.disc1Z1 = st.disc1Z0 + inp.discWidth_mm;
   if (inp.dualDisc) {
@@ -559,10 +603,8 @@ export function computeDesign(rawInp) {
     st.disc2Z0 = st.spacerZ1;
     st.disc2Z1 = st.disc2Z0 + inp.discWidth_mm;
   } else {
-    st.spacerZ0 = st.disc1Z1;
-    st.spacerZ1 = st.disc1Z1;
-    st.disc2Z0 = st.disc1Z1;
-    st.disc2Z1 = st.disc1Z1;
+    st.spacerZ0 = st.disc1Z1; st.spacerZ1 = st.disc1Z1;
+    st.disc2Z0 = st.disc1Z1; st.disc2Z1 = st.disc1Z1;
   }
   const discsTopZ = inp.dualDisc ? st.disc2Z1 : st.disc1Z1;
   st.housingTopZ = discsTopZ + st.topClearance;
@@ -584,11 +626,9 @@ export function computeDesign(rawInp) {
   st.eccentricPilotZ0 = discsTopZ;
   st.eccentricPilotZ1 = st.carrierFlangeZ0 - 0.5;
   st.totalHeight = Math.max(st.coverZ1, st.outputHubZ1);
-
   r.stackup = st;
   r.totalHeight_mm = st.totalHeight;
 
-  // Mass
   let polyArea = 0;
   for (let i = 0; i < nProf; i++) {
     const k = (i + 1) % nProf;
@@ -597,7 +637,6 @@ export function computeDesign(rawInp) {
   const netDiscArea = Math.abs(polyArea) * 0.5 - Math.PI * boreRadius * boreRadius - nOut * Math.PI * outHoleR * outHoleR;
   r.discMass_g = Math.max(0, netDiscArea) * inp.discWidth_mm * (discSteel.density_g_cm3 / 1000.0);
 
-  // Forces & stresses
   r.t2_Nmm = inp.torqueOut_Nm * 1000.0 * inp.appFactor;
   const eta = 0.86;
   r.t1_Nmm = r.t2_Nmm / (stageRatio * eta);
@@ -642,10 +681,10 @@ export function computeDesign(rawInp) {
   r.outputShaftTau_MPa = (16.0 * r.t2_Nmm) / (Math.PI * Math.pow(outWallD, 3));
   r.outputShaftMinD = Math.cbrt((16.0 * r.t2_Nmm * inp.safety) / (Math.PI * shaftSteel.tauAllow_MPa));
 
-  // Checks
+  const pfx = stageLabel ? `${stageLabel} ` : '';
   const checks = [];
-  const chkLe = (name, value, limit, unit, detail) => checks.push({ name, value, limit, unit, ok: value <= limit, detail });
-  const chkGe = (name, value, limit, unit, detail) => checks.push({ name, value, limit, unit, ok: value >= limit, detail });
+  const chkLe = (name, value, limit, unit, detail) => checks.push({ name: pfx + name, value, limit, unit, ok: value <= limit, detail });
+  const chkGe = (name, value, limit, unit, detail) => checks.push({ name: pfx + name, value, limit, unit, ok: value >= limit, detail });
 
   chkLe('Geometri: Kisaltma orani K1 = e*Zp/(k*Rw)', shorteningRatio_K1, 0.92, '', `REN = ${ren.toFixed(3)} (K1 < 0.92 onerilir)`);
   chkLe('Geometri: Alttan kesme (Undercut)', rp + dr, r.maxAllowedRollerRadius, 'mm', `Efektif pim r=${(rp + dr).toFixed(2)} < max=${r.maxAllowedRollerRadius.toFixed(2)} mm`);
@@ -656,8 +695,10 @@ export function computeDesign(rawInp) {
   chkGe('Geometri: Dis et (cikis deligi - dis dibi)', outerWeb_mm, 1.8, 'mm', 'Cikis deligi ile sikloid dis dibi arasi minimum et');
   chkGe('Geometri: Cikis delikleri arasi et', adjacentHoleWeb_mm, 1.8, 'mm', 'Komsu cikis delikleri arasi kopru et kalinligi');
   chkGe('Geometri: Sabit pimler arasi bosluk', pinChordGap_mm, 0.5, 'mm', 'Kasa cevresindeki komsu sabit pimler arasi aciklik');
-  chkGe('Geometri: Eksantrik kam et kalinligi', camMinWall_mm, 1.2, 'mm', `(R_rulman=${(centerBearing.bore / 2).toFixed(1)} - e=${e} - R_mil=${(inp.inputShaftDia_mm / 2).toFixed(1)})`);
-  if (prof.anyGap) checks.push({ name: 'Geometri: Zarf kapanisi', value: 1, limit: 0, unit: '', ok: false, detail: 'k=2 zarf profili olusturulamadi' });
+  if (checkCamWall) {
+    chkGe('Geometri: Eksantrik kam et kalinligi', camMinWall_mm, 1.2, 'mm', `(R_rulman=${(centerBearing.bore / 2).toFixed(1)} - e=${e} - R_mil=${(inp.inputShaftDia_mm / 2).toFixed(1)})`);
+  }
+  if (prof.anyGap) checks.push({ name: pfx + 'Geometri: Zarf kapanisi', value: 1, limit: 0, unit: '', ok: false, detail: 'k=2 zarf profili olusturulamadi' });
 
   chkLe('Mukavemet: Hertz dis temasi p0', r.hertz_p0, discSteel.p0Allow_MPa, 'MPa', discSteel.name);
   chkLe('Mukavemet: Cikis pimi Hertz temasi', r.hertz_outPin_p0, discSteel.p0Allow_MPa, 'MPa', `F_out=${r.foutPin_N.toFixed(0)} N / pim`);
@@ -670,57 +711,227 @@ export function computeDesign(rawInp) {
   chkLe('Mukavemet: Cikis tasiyici kesme', r.outputShaftTau_MPa, shaftSteel.tauAllow_MPa / inp.safety, 'MPa', `Min mil capi Ø${r.outputShaftMinD.toFixed(1)} mm`);
 
   r.checks = checks;
+  return r;
+}
 
-  // BOM
+export function computeDesign(rawInp) {
+  const inp = { ...STAGE2_DEFAULTS, ...rawInp };
+  if (inp.autoBearings) autoSelectBearings(inp);
+
+  if (!inp.tandemMode) {
+    const r = computeStageCore(inp, '', true);
+    r.isTandem = false;
+    r.totalRatio = r.stageRatio;
+    r.commonHousingOuterR = r.housingOuterR;
+    r.commonBoltCircleR = r.housingBoltCircleR;
+
+    const st = r.stackup;
+    const nOut = Math.max(3, Math.round(inp.outputPinCount));
+    const bom = [];
+    let idx = 1;
+    bom.push({ itemNo: idx++, partName: '01 Alt Govde (Motor & Pim Kasasi)', qty: 1, material: r.discSteel.name, dimensions: `OD Ø${(2 * r.housingOuterR).toFixed(1)} x H${st.housingTopZ.toFixed(1)} mm (${r.motorMount.name})` });
+    bom.push({ itemNo: idx++, partName: '02 Sabit Kasa Pimleri', qty: r.zp, material: inp.useBearingRollers ? r.rollerBearing.designation : 'DIN 6325 Sertlestirilmis Celik', dimensions: `Ø${(2 * r.rp).toFixed(1)} x L${(st.ringPinsZ1 - st.ringPinsZ0).toFixed(1)} mm, Rw=${r.rw}` });
+    bom.push({ itemNo: idx++, partName: '03 Sikloidal Disk 1', qty: 1, material: r.discSteel.name, dimensions: `Zc=${r.zc}, Tepe Ø${(2 * r.tipRadius).toFixed(1)}, Kalinlik ${inp.discWidth_mm} mm, ${nOut} delik` });
+    if (inp.dualDisc) {
+      bom.push({ itemNo: idx++, partName: '04 Sikloidal Disk 2 (180° Faz)', qty: 1, material: r.discSteel.name, dimensions: `Zc=${r.zc}, Faz kayik ${((-r.toothDiff * 180) / r.zc).toFixed(2)}°, Kalinlik ${inp.discWidth_mm} mm` });
+      bom.push({ itemNo: idx++, partName: '06 Ara Bilezik (Spacer)', qty: 1, material: 'Ck45 / Paslanmaz', dimensions: `ID Ø${(r.centerBearing.bore + 2 * r.e + 1).toFixed(1)} x OD Ø${(r.centerBearing.od + 4).toFixed(1)} x ${inp.spacerWidth_mm} mm` });
+    }
+    bom.push({ itemNo: idx++, partName: '05 Eksantrik Giris Mili', qty: 1, material: r.shaftSteel.name, dimensions: `Mil Ø${inp.inputShaftDia_mm}, e=${r.e} mm, Kam Ø${r.centerBearing.bore}` });
+    bom.push({ itemNo: idx++, partName: '07 Cikis Tasiyici & Pimler', qty: 1, material: r.shaftSteel.name, dimensions: `${nOut}x Ø${inp.outputPinDia_mm} pim @ R=${inp.outputPitchRadius_mm} mm` });
+    bom.push({ itemNo: idx++, partName: '08 Ust Kapak (Rulman Yatagi)', qty: 1, material: r.discSteel.name, dimensions: `OD Ø${(2 * r.housingOuterR).toFixed(1)} x ${inp.coverThickness_mm} mm` });
+    bom.push({ itemNo: idx++, partName: '09a Eksantrik Disk Rulmani', qty: inp.dualDisc ? 2 : 1, material: r.centerBearing.designation, dimensions: `Ø${r.centerBearing.bore}x${r.centerBearing.od}x${r.centerBearing.width} mm` });
+    bom.push({ itemNo: idx++, partName: '09b Cikis Ana Rulmani', qty: 1, material: r.outputBearing.designation, dimensions: `Ø${r.outputBearing.bore}x${r.outputBearing.od}x${r.outputBearing.width} mm` });
+    r.bom = bom;
+
+    const bad = r.checks.filter(c => !c.ok).length;
+    r.report = [
+      'CYCLOREDUCTO 2.0 - SIKLOIDAL REDUKTOR MUHENDISLIK RAPORU',
+      'Tasarim: Dr. Iskender OZKUL (2026)',
+      '-----------------------------------------------------------------',
+      DISCLAIMER_SHORT_TR,
+      '=================================================================',
+      `Preset / Tasarim : ${inp.presetName}`,
+      `Calisma          : T2=${inp.torqueOut_Nm} Nm, n1=${inp.n1_rpm} rpm, KA=${inp.appFactor}, SF=${inp.safety}, Omur=${inp.lifeHours} h`,
+      '',
+      '1. SIKLOIDAL GEOMETRI VE DELIK ANALIZI',
+      `  Zp=${r.zp} | Zc=${r.zc} | k=${r.toothDiff} | Tahvil i=${r.stageRatio.toFixed(3)}:1 | Cift Disk=${inp.dualDisc ? 'EVET' : 'HAYIR'}`,
+      `  Rw=${r.rw.toFixed(2)} mm | e=${r.e.toFixed(2)} mm | K1=${r.shorteningRatio_K1.toFixed(3)} | REN=${r.ren.toFixed(3)}`,
+      `  Sabit pim Ø${(2 * r.rp).toFixed(2)} mm | dr=${r.dr.toFixed(3)} mm | Max r_pim=${r.maxAllowedRollerRadius.toFixed(3)} mm`,
+      `  Tepe R=${r.tipRadius.toFixed(2)} mm | Dis dibi R=${r.rootRadius.toFixed(2)} mm | Min egrilik R=${r.minCurvRadius.toFixed(2)} mm`,
+      `  Merkez deligi Ø${(2 * r.boreRadius).toFixed(1)} mm (${r.centerBearing.designation}) | Cikis delikleri: ${nOut}x Ø${r.outputHoleDia_mm.toFixed(2)} mm @ R=${inp.outputPitchRadius_mm} mm`,
+      `  Etler -> Ic=${r.innerWeb_mm.toFixed(2)} mm | Dis=${r.outerWeb_mm.toFixed(2)} mm | Ara=${r.adjacentHoleWeb_mm.toFixed(2)} mm | Pim araligi=${r.pinChordGap_mm.toFixed(2)} mm`,
+      `  360° Kinematik Bosluk -> Disk1=${r.disc1MinPinClearance_mm.toFixed(4)} mm | Disk2=${r.disc2MinPinClearance_mm.toFixed(4)} mm | Cikis=${r.outputPinMinClearance_mm.toFixed(4)} mm`,
+      '',
+      '2. KASA VE EKSENEL STACKUP',
+      `  Motor: ${r.motorMount.name} (Mil Ø${inp.inputShaftDia_mm} mm) | Kasa OD Ø${(2 * r.housingOuterR).toFixed(1)} mm | Yukseklik ${st.totalHeight.toFixed(1)} mm`,
+      `  Tek disk kutlesi: ${r.discMass_g.toFixed(1)} g`,
+      '',
+      '3. KUVVETLER, MUKAVEMET VE RULMAN OMURLERI',
+      `  T2_tasarim=${r.t2_Nmm.toFixed(0)} Nmm | Fmax_pim=${r.fmax_N.toFixed(1)} N | F_cikis=${r.foutPin_N.toFixed(1)} N`,
+      `  Hertz p0 (dis)=${r.hertz_p0.toFixed(0)} MPa | Hertz p0 (cikis)=${r.hertz_outPin_p0.toFixed(0)} MPa`,
+      `  Eksantrik mil vM=${r.shaftVonMises_MPa.toFixed(1)} MPa | Eksantrik L10=${r.centerL10h.toFixed(0)} h | Cikis L10=${r.outputL10h.toFixed(0)} h`,
+      '',
+      '4. KONTROL LISTESI',
+      ...r.checks.map(c => `  [${c.ok ? 'OK  ' : 'HATA'}] ${c.name}: ${c.value.toFixed(3)}${c.unit} (limit ${c.limit.toFixed(3)}${c.unit}) - ${c.detail}`),
+      '',
+      bad === 0 ? 'SONUC: TUM KONTROLLER ONAYLANDI.' : `SONUC: ${bad} ADET HATA/UYARI VAR.`,
+      '',
+      DISCLAIMER_TR
+    ].join('\n');
+
+    return { input: inp, result: r };
+  }
+
+  // ---- TWO-STAGE (TANDEM) SOLVER ----
+  const zp1 = Math.max(6, Math.round(inp.pins));
+  const td1 = Math.min(2, Math.max(1, Math.round(inp.toothDiff)));
+  const i1 = (zp1 - td1) / td1;
+  const zp2 = Math.max(6, Math.round(inp.stage2Pins));
+  const td2 = Math.min(2, Math.max(1, Math.round(inp.stage2ToothDiff)));
+  const i2 = (zp2 - td2) / td2;
+  const totalRatio = i1 * i2;
+
+  const interBearing = CATALOG.findBearing(inp.interstageBearingName);
+  const eta = 0.86;
+  const torqueMid_Nm = inp.torqueOut_Nm / (i2 * eta);
+  const nMid_rpm = inp.n1_rpm / i1;
+
+  // Stage 1 input (drives Stage 2 via interstage shaft)
+  const inp1 = {
+    ...inp,
+    torqueOut_Nm: torqueMid_Nm,
+    outputBearingName: inp.interstageBearingName
+  };
+  const r1 = computeStageCore(inp1, '[K1]', true);
+
+  // Stage 2 input (receives nMid_rpm and delivers full torqueOut_Nm)
+  const inp2 = {
+    ...inp,
+    torqueOut_Nm: inp.torqueOut_Nm,
+    n1_rpm: nMid_rpm,
+    pins: zp2,
+    toothDiff: td2,
+    ringPitchRadius_mm: inp.stage2Rw,
+    eccentricity_mm: inp.stage2Ecc,
+    useBearingRollers: false,
+    ringPinDia_mm: inp.stage2RingPinDia,
+    dualDisc: inp.stage2DualDisc,
+    discWidth_mm: inp.stage2DiscWidth,
+    spacerWidth_mm: inp.stage2SpacerWidth,
+    outputPinCount: inp.stage2OutPinCount,
+    outputPinDia_mm: inp.stage2OutPinDia,
+    outputPitchRadius_mm: inp.stage2OutPitchR,
+    centerBearingName: inp.stage2CenterBearingName,
+    inputShaftDia_mm: interBearing.bore,
+    baseThickness_mm: Math.max(9.0, interBearing.width + 2.5),
+    autoOutputLayout: false
+  };
+  const r2 = computeStageCore(inp2, '[K2]', false);
+  if (inp.autoOutputLayout) inp.stage2OutPitchR = inp2.outputPitchRadius_mm;
+
+  const commonHousingOuterR = Math.max(r1.housingOuterR, r2.housingOuterR);
+  const commonBoltCircleR = Math.max(r1.housingBoltCircleR, r2.housingBoltCircleR);
+
+  // Unified Z stackup for Tandem
+  const st1 = r1.stackup;
+  const diaphragmThick = Math.max(8.5, interBearing.width + 2.0);
+  const adapterBaseZ = st1.housingTopZ; // Z where interstage housing starts
+  const st2Offset = adapterBaseZ + diaphragmThick - r2.stackup.baseZ1;
+  const st2 = {
+    baseZ0: adapterBaseZ,
+    baseZ1: adapterBaseZ + diaphragmThick,
+    disc1Z0: r2.stackup.disc1Z0 + st2Offset,
+    disc1Z1: r2.stackup.disc1Z1 + st2Offset,
+    spacerZ0: r2.stackup.spacerZ0 + st2Offset,
+    spacerZ1: r2.stackup.spacerZ1 + st2Offset,
+    disc2Z0: r2.stackup.disc2Z0 + st2Offset,
+    disc2Z1: r2.stackup.disc2Z1 + st2Offset,
+    housingTopZ: r2.stackup.housingTopZ + st2Offset,
+    ringPinsZ0: r2.stackup.ringPinsZ0 + st2Offset,
+    ringPinsZ1: r2.stackup.ringPinsZ1 + st2Offset,
+    coverZ0: r2.stackup.coverZ0 + st2Offset,
+    coverZ1: r2.stackup.coverZ1 + st2Offset,
+    coverLipHeight: r2.stackup.coverLipHeight,
+    outputPinsZ0: r2.stackup.outputPinsZ0 + st2Offset,
+    carrierFlangeZ0: r2.stackup.carrierFlangeZ0 + st2Offset,
+    carrierFlangeZ1: r2.stackup.carrierFlangeZ1 + st2Offset,
+    outputPinsZ1: r2.stackup.outputPinsZ1 + st2Offset,
+    outputHubZ0: r2.stackup.outputHubZ0 + st2Offset,
+    outputHubZ1: r2.stackup.outputHubZ1 + st2Offset,
+    eccentricCollarZ0: r2.stackup.eccentricCollarZ0 + st2Offset,
+    eccentricCollarZ1: r2.stackup.eccentricCollarZ1 + st2Offset,
+    eccentricPilotZ0: r2.stackup.eccentricPilotZ0 + st2Offset,
+    eccentricPilotZ1: r2.stackup.eccentricPilotZ1 + st2Offset,
+  };
+  st2.totalHeight = Math.max(st2.coverZ1, st2.outputHubZ1);
+
+  const combinedChecks = [...r1.checks, ...r2.checks];
+  const r = {
+    ...r1,
+    isTandem: true,
+    stage1: r1,
+    stage2: r2,
+    inp2,
+    interstageBearing: interBearing,
+    stageRatio: r1.stageRatio,
+    totalRatio,
+    commonHousingOuterR,
+    commonBoltCircleR,
+    housingOuterR: commonHousingOuterR,
+    housingBoltCircleR: commonBoltCircleR,
+    st2,
+    totalHeight_mm: st2.totalHeight,
+    checks: combinedChecks,
+    kinematicVerified: r1.kinematicVerified && r2.kinematicVerified,
+  };
+
+  // BOM for Tandem (up to 15 part types)
   const bom = [];
   let idx = 1;
-  bom.push({ itemNo: idx++, partName: '01 Alt Govde (Motor & Pim Kasasi)', qty: 1, material: discSteel.name, dimensions: `OD Ø${(2 * housingOuterR).toFixed(1)} x H${st.housingTopZ.toFixed(1)} mm (${motorMount.name})` });
-  bom.push({ itemNo: idx++, partName: '02 Sabit Kasa Pimleri', qty: zp, material: inp.useBearingRollers ? rollerBearing.designation : 'DIN 6325 Sertlestirilmis Celik', dimensions: `Ø${(2 * rp).toFixed(1)} x L${(st.ringPinsZ1 - st.ringPinsZ0).toFixed(1)} mm, Rw=${rw}` });
-  bom.push({ itemNo: idx++, partName: '03 Sikloidal Disk 1', qty: 1, material: discSteel.name, dimensions: `Zc=${zc}, Tepe Ø${(2 * tipRadius).toFixed(1)}, Kalinlik ${inp.discWidth_mm} mm, ${nOut} delik` });
+  bom.push({ itemNo: idx++, partName: '01 Alt Govde (Kademe 1 + Motor)', qty: 1, material: r1.discSteel.name, dimensions: `OD Ø${(2 * commonHousingOuterR).toFixed(1)} x H${st1.housingTopZ.toFixed(1)} mm (${r1.motorMount.name})` });
+  bom.push({ itemNo: idx++, partName: '02 Kademe 1 Sabit Pimleri', qty: r1.zp, material: 'DIN 6325 Celik', dimensions: `Ø${(2 * r1.rp).toFixed(1)} x L${(st1.ringPinsZ1 - st1.ringPinsZ0).toFixed(1)} mm, Rw1=${r1.rw}` });
+  bom.push({ itemNo: idx++, partName: '03 Kademe 1 Disk 1', qty: 1, material: r1.discSteel.name, dimensions: `Zc1=${r1.zc}, Tepe Ø${(2 * r1.tipRadius).toFixed(1)} x ${inp.discWidth_mm} mm` });
   if (inp.dualDisc) {
-    bom.push({ itemNo: idx++, partName: '04 Sikloidal Disk 2 (180° Faz)', qty: 1, material: discSteel.name, dimensions: `Zc=${zc}, Faz kayik ${((-td * 180) / zc).toFixed(2)}°, Kalinlik ${inp.discWidth_mm} mm` });
-    bom.push({ itemNo: idx++, partName: '06 Ara Bilezik (Spacer)', qty: 1, material: 'Ck45 / Paslanmaz', dimensions: `ID Ø${(centerBearing.bore + 2 * e + 1).toFixed(1)} x OD Ø${(centerBearing.od + 4).toFixed(1)} x ${inp.spacerWidth_mm} mm` });
+    bom.push({ itemNo: idx++, partName: '04 Kademe 1 Disk 2 (180°)', qty: 1, material: r1.discSteel.name, dimensions: `Zc1=${r1.zc}, Faz ${((-r1.toothDiff * 180) / r1.zc).toFixed(1)}°` });
+    bom.push({ itemNo: idx++, partName: '06 Kademe 1 Ara Bilezik', qty: 1, material: 'Ck45 / Paslanmaz', dimensions: `${inp.spacerWidth_mm} mm` });
   }
-  bom.push({ itemNo: idx++, partName: '05 Eksantrik Giris Mili', qty: 1, material: shaftSteel.name, dimensions: `Mil Ø${inp.inputShaftDia_mm}, e=${e} mm, Kam Ø${centerBearing.bore}` });
-  bom.push({ itemNo: idx++, partName: '07 Cikis Tasiyici & Pimler', qty: 1, material: shaftSteel.name, dimensions: `${nOut}x Ø${inp.outputPinDia_mm} pim @ R=${inp.outputPitchRadius_mm} mm` });
-  bom.push({ itemNo: idx++, partName: '08 Ust Kapak (Rulman Yatagi)', qty: 1, material: discSteel.name, dimensions: `OD Ø${(2 * housingOuterR).toFixed(1)} x ${inp.coverThickness_mm} mm` });
-  bom.push({ itemNo: idx++, partName: '09a Eksantrik Disk Rulmani', qty: inp.dualDisc ? 2 : 1, material: centerBearing.designation, dimensions: `Ø${centerBearing.bore}x${centerBearing.od}x${centerBearing.width} mm` });
-  bom.push({ itemNo: idx++, partName: '09b Cikis Ana Rulmani', qty: 1, material: outputBearing.designation, dimensions: `Ø${outputBearing.bore}x${outputBearing.od}x${outputBearing.width} mm` });
+  bom.push({ itemNo: idx++, partName: '05 Giris Eksantrik Mili', qty: 1, material: r1.shaftSteel.name, dimensions: `Mil Ø${inp.inputShaftDia_mm}, e1=${r1.e} mm` });
+  bom.push({ itemNo: idx++, partName: '10 Ara Kademe Govdesi', qty: 1, material: r1.discSteel.name, dimensions: `OD Ø${(2 * commonHousingOuterR).toFixed(1)}, Diyafram ${diaphragmThick.toFixed(1)} mm` });
+  bom.push({ itemNo: idx++, partName: '11 Ara Kademe Tasiyici + Kam Mili', qty: 1, material: r1.shaftSteel.name, dimensions: `${inp.outputPinCount}x Ø${inp.outputPinDia_mm} pim + e2=${r2.e} mm kam` });
+  bom.push({ itemNo: idx++, partName: '12 Kademe 2 Sabit Pimleri', qty: r2.zp, material: 'DIN 6325 Celik', dimensions: `Ø${(2 * r2.rp).toFixed(1)} x L${(st2.ringPinsZ1 - st2.ringPinsZ0).toFixed(1)} mm, Rw2=${r2.rw}` });
+  bom.push({ itemNo: idx++, partName: '13 Kademe 2 Disk 1', qty: 1, material: r2.discSteel.name, dimensions: `Zc2=${r2.zc}, Tepe Ø${(2 * r2.tipRadius).toFixed(1)} x ${inp.stage2DiscWidth} mm` });
+  if (inp.stage2DualDisc) {
+    bom.push({ itemNo: idx++, partName: '14 Kademe 2 Disk 2 (180°)', qty: 1, material: r2.discSteel.name, dimensions: `Zc2=${r2.zc}, Faz ${((-r2.toothDiff * 180) / r2.zc).toFixed(1)}°` });
+    bom.push({ itemNo: idx++, partName: '15 Kademe 2 Ara Bilezik', qty: 1, material: 'Ck45 / Paslanmaz', dimensions: `${inp.stage2SpacerWidth} mm` });
+  }
+  bom.push({ itemNo: idx++, partName: '07 Nihai Cikis Tasiyici & Pimler', qty: 1, material: r2.shaftSteel.name, dimensions: `${inp.stage2OutPinCount}x Ø${inp.stage2OutPinDia} pim @ R=${inp.stage2OutPitchR} mm` });
+  bom.push({ itemNo: idx++, partName: '08 Ust Kapak (Kademe 2)', qty: 1, material: r2.discSteel.name, dimensions: `OD Ø${(2 * commonHousingOuterR).toFixed(1)} x ${inp.coverThickness_mm} mm` });
+  bom.push({ itemNo: idx++, partName: '09 Rulman Seti (K1 + Ara + K2 + Cikis)', qty: (inp.dualDisc ? 2 : 1) + 1 + (inp.stage2DualDisc ? 2 : 1) + 1, material: `${r1.centerBearing.designation} / ${interBearing.designation} / ${r2.centerBearing.designation} / ${r2.outputBearing.designation}`, dimensions: 'Tam rulman seti' });
   r.bom = bom;
 
-  // Report text
-  const bad = checks.filter(c => !c.ok).length;
-  const lines = [
-    'CYCLOREDUCTO 2.0 - SIKLOIDAL REDUKTOR MUHENDISLIK RAPORU',
+  const bad = combinedChecks.filter(c => !c.ok).length;
+  r.report = [
+    'CYCLOREDUCTO 2.0 - TANDEM (2 KADEMELI) SIKLOIDAL REDUKTOR RAPORU',
     'Tasarim: Dr. Iskender OZKUL (2026)',
+    '-----------------------------------------------------------------',
+    DISCLAIMER_SHORT_TR,
     '=================================================================',
     `Preset / Tasarim : ${inp.presetName}`,
-    `Calisma          : T2=${inp.torqueOut_Nm} Nm, n1=${inp.n1_rpm} rpm, KA=${inp.appFactor}, SF=${inp.safety}, Omur=${inp.lifeHours} h`,
+    `Toplam Tahvil    : i_toplam = i1 (${i1}:1) x i2 (${i2}:1) = ${totalRatio.toFixed(2)}:1`,
+    `Calisma          : T_cikis=${inp.torqueOut_Nm} Nm @ ${(inp.n1_rpm / totalRatio).toFixed(2)} rpm | Giris n1=${inp.n1_rpm} rpm | T_ara=${torqueMid_Nm.toFixed(2)} Nm`,
+    `Ortak Kasa OD    : Ø${(2 * commonHousingOuterR).toFixed(1)} mm | Toplam Yukseklik: ${st2.totalHeight.toFixed(1)} mm`,
     '',
-    '1. SIKLOIDAL GEOMETRI VE DELIK ANALIZI',
-    `  Zp=${zp} | Zc=${zc} | k=${td} | Tahvil i=${stageRatio.toFixed(3)}:1 | Cift Disk=${inp.dualDisc ? 'EVET' : 'HAYIR'}`,
-    `  Rw=${rw.toFixed(2)} mm | e=${e.toFixed(2)} mm | K1=${shorteningRatio_K1.toFixed(3)} | REN=${ren.toFixed(3)}`,
-    `  Sabit pim Ø${(2 * rp).toFixed(2)} mm | dr=${dr.toFixed(3)} mm | Max r_pim=${r.maxAllowedRollerRadius.toFixed(3)} mm`,
-    `  Tepe R=${tipRadius.toFixed(2)} mm | Dis dibi R=${rootRadius.toFixed(2)} mm | Min egrilik R=${minCurvRadius.toFixed(2)} mm`,
-    `  Merkez deligi Ø${(2 * boreRadius).toFixed(1)} mm (${centerBearing.designation}) | Cikis delikleri: ${nOut}x Ø${outputHoleDia_mm.toFixed(2)} mm @ R=${inp.outputPitchRadius_mm} mm`,
-    `  Etler -> Ic=${innerWeb_mm.toFixed(2)} mm | Dis=${outerWeb_mm.toFixed(2)} mm | Ara=${adjacentHoleWeb_mm.toFixed(2)} mm | Pim araligi=${pinChordGap_mm.toFixed(2)} mm`,
-    `  360° Kinematik Bosluk -> Disk1=${r.disc1MinPinClearance_mm.toFixed(4)} mm | Disk2=${r.disc2MinPinClearance_mm.toFixed(4)} mm | Cikis=${r.outputPinMinClearance_mm.toFixed(4)} mm`,
+    `KADEME 1: Zp1=${r1.zp}, Zc1=${r1.zc}, Rw1=${r1.rw} mm, e1=${r1.e} mm, K1=${r1.shorteningRatio_K1.toFixed(3)}, Disk1/2 bosluk=${r1.disc1MinPinClearance_mm.toFixed(4)}/${r1.disc2MinPinClearance_mm.toFixed(4)} mm`,
+    `KADEME 2: Zp2=${r2.zp}, Zc2=${r2.zc}, Rw2=${r2.rw} mm, e2=${r2.e} mm, K1=${r2.shorteningRatio_K1.toFixed(3)}, Disk1/2 bosluk=${r2.disc1MinPinClearance_mm.toFixed(4)}/${r2.disc2MinPinClearance_mm.toFixed(4)} mm`,
+    `Hertz p0 -> K1=${r1.hertz_p0.toFixed(0)} MPa | K2=${r2.hertz_p0.toFixed(0)} MPa | Eksantrik L10 K1=${r1.centerL10h.toFixed(0)} h / K2=${r2.centerL10h.toFixed(0)} h`,
     '',
-    '2. KASA VE EKSENEL STACKUP',
-    `  Motor: ${motorMount.name} (Mil Ø${inp.inputShaftDia_mm} mm) | Kasa OD Ø${(2 * housingOuterR).toFixed(1)} mm | Yukseklik ${st.totalHeight.toFixed(1)} mm`,
-    `  Tek disk kutlesi: ${r.discMass_g.toFixed(1)} g`,
+    'KONTROL LISTESI (K1 + K2):',
+    ...combinedChecks.map(c => `  [${c.ok ? 'OK  ' : 'HATA'}] ${c.name}: ${c.value.toFixed(3)}${c.unit} (limit ${c.limit.toFixed(3)}${c.unit})`),
     '',
-    '3. KUVVETLER, MUKAVEMET VE RULMAN OMURLERI',
-    `  T2_tasarim=${r.t2_Nmm.toFixed(0)} Nmm | Fmax_pim=${r.fmax_N.toFixed(1)} N | F_cikis=${r.foutPin_N.toFixed(1)} N`,
-    `  Hertz p0 (dis)=${r.hertz_p0.toFixed(0)} MPa | Hertz p0 (cikis)=${r.hertz_outPin_p0.toFixed(0)} MPa`,
-    `  Eksantrik mil vM=${r.shaftVonMises_MPa.toFixed(1)} MPa | Eksantrik L10=${r.centerL10h.toFixed(0)} h | Cikis L10=${r.outputL10h.toFixed(0)} h`,
+    bad === 0 ? 'SONUC: TUM TANDEM (K1 + K2) KONTROLLERI ONAYLANDI.' : `SONUC: ${bad} ADET HATA/UYARI VAR.`,
     '',
-    '4. KONTROL LISTESI',
-    ...checks.map(c => `  [${c.ok ? 'OK  ' : 'HATA'}] ${c.name}: ${c.value.toFixed(3)}${c.unit} (limit ${c.limit.toFixed(3)}${c.unit}) - ${c.detail}`),
-    '',
-    bad === 0 ? 'SONUC: TUM KONTROLLER ONAYLANDI.' : `SONUC: ${bad} ADET HATA/UYARI VAR.`
-  ];
-  r.report = lines.join('\n');
+    DISCLAIMER_TR
+  ].join('\n');
 
   return { input: inp, result: r };
 }

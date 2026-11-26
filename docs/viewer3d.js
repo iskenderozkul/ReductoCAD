@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Three.js 3D Full-Assembly, Exploded View & Live Kinematic Animation Viewer
+// CycloReducto 2.0 — Three.js 3D Full-Assembly (Single & Tandem), Exploded View & Live Multi-Stage Animation Viewer
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
@@ -17,17 +17,15 @@ export class Viewer3D {
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.08;
 
-    // Lights
-    this.scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x334155, 1.1));
+    this.scene.add(new THREE.HemisphereLight(0xf1f5f9, 0x334155, 1.15));
     const key = new THREE.DirectionalLight(0xffffff, 1.35);
-    key.position.set(120, 140, 200);
+    key.position.set(120, 140, 220);
     this.scene.add(key);
     const fill = new THREE.DirectionalLight(0x93c5fd, 0.55);
     fill.position.set(-130, -90, 60);
     this.scene.add(fill);
 
-    // Subtle XY grid
-    const grid = new THREE.GridHelper(240, 24, 0x334155, 0x1e293b);
+    const grid = new THREE.GridHelper(260, 26, 0x334155, 0x1e293b);
     grid.rotation.x = Math.PI / 2;
     grid.position.z = -1.0;
     this.scene.add(grid);
@@ -40,6 +38,8 @@ export class Viewer3D {
     this.explodeFactor = 0.0;
     this.housingXray = false;
     this.animating = false;
+    this.speed = 1.0;
+    this.direction = 1;
     this.phi = 0.0;
     this.radius = 60.0;
 
@@ -95,8 +95,8 @@ export class Viewer3D {
       geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
 
       const baseOpacity = part.opacity;
-      const isHousing = part.fileSlug === '01_housing_base' || part.fileSlug === '08_housing_cover';
-      const op = (this.housingXray && isHousing) ? 0.25 : baseOpacity;
+      const isHousing = part.fileSlug === '01_housing_base' || part.fileSlug === '08_housing_cover' || part.fileSlug === '10_interstage_housing';
+      const op = (this.housingXray && isHousing) ? 0.22 : baseOpacity;
 
       const mat = new THREE.MeshStandardMaterial({
         color: part.colorHex,
@@ -113,17 +113,14 @@ export class Viewer3D {
       this.partEntries.push({ part, mesh, baseOpacity, isHousing, visible: true });
     }
 
-    this.radius = Math.max(25, asm.result.housingOuterR || 50);
+    this.radius = Math.max(25, asm.result.commonHousingOuterR || asm.result.housingOuterR || 50);
     this.updateTransforms();
     this.setView('iso');
   }
 
   setPartVisible(fileSlug, vis) {
     const e = this.partEntries.find(x => x.part.fileSlug === fileSlug);
-    if (e) {
-      e.visible = vis;
-      e.mesh.visible = vis;
-    }
+    if (e) { e.visible = vis; e.mesh.visible = vis; }
   }
 
   setExplode(percent) {
@@ -135,7 +132,7 @@ export class Viewer3D {
     this.housingXray = on;
     for (const e of this.partEntries) {
       if (!e.isHousing) continue;
-      const op = on ? 0.24 : e.baseOpacity;
+      const op = on ? 0.22 : e.baseOpacity;
       e.mesh.material.opacity = op;
       e.mesh.material.transparent = op < 0.99;
       e.mesh.material.depthWrite = op >= 0.99;
@@ -143,12 +140,14 @@ export class Viewer3D {
     }
   }
 
-  setAnimating(on) {
-    this.animating = on;
-  }
+  setAnimating(on) { this.animating = on; }
+  setSpeed(mult) { this.speed = Math.max(0.1, mult); }
+  setDirection(dir) { this.direction = dir >= 0 ? 1 : -1; }
+  setPhi(rad) { this.phi = rad; this.updateTransforms(); }
+  resetPhi() { this.phi = 0; this.updateTransforms(); }
 
   setView(preset) {
-    const d = this.radius * 2.9;
+    const d = this.radius * 3.1;
     const zMid = (this.asm?.result.totalHeight_mm || 30) * 0.5;
     this.controls.target.set(0, 0, zMid);
     if (preset === 'top') this.camera.position.set(0.01, 0.01, zMid + d);
@@ -165,26 +164,53 @@ export class Viewer3D {
   updateTransforms() {
     if (!this.asm) return;
     const r = this.asm.result;
-    const rotRad = (-r.toothDiff * this.phi) / Math.max(1, r.zc);
-    const cx = r.e * Math.cos(this.phi), cy = r.e * Math.sin(this.phi);
+    const r1 = r.isTandem ? r.stage1 : r;
+    const r2 = r.isTandem ? r.stage2 : r;
+
+    const rot1 = (-r1.toothDiff * this.phi) / Math.max(1, r1.zc);
+    const cx1 = r1.e * Math.cos(this.phi), cy1 = r1.e * Math.sin(this.phi);
+
+    // Stage 2 input shaft rotates at rot1; Stage 2 discs & final output rotate at thetaOut = rot1 * (-k2/Zc2)
+    const phi2 = rot1;
+    const thetaOut = (-r2.toothDiff * phi2) / Math.max(1, r2.zc);
+    const cx2 = r2.e * Math.cos(phi2), cy2 = r2.e * Math.sin(phi2);
 
     for (const { part, mesh } of this.partEntries) {
       const ez = part.explodeZ * this.explodeFactor;
-      if (part.animGroup === 0) {
-        mesh.rotation.set(0, 0, 0);
-        mesh.position.set(part.assembledOffset.x, part.assembledOffset.y, part.assembledOffset.z + ez);
-      } else if (part.animGroup === 1) {
-        mesh.rotation.set(0, 0, this.phi);
-        mesh.position.set(0, 0, ez);
-      } else if (part.animGroup === 2) {
-        mesh.rotation.set(0, 0, rotRad);
-        mesh.position.set(cx, cy, part.assembledOffset.z + ez);
-      } else if (part.animGroup === 3) {
-        mesh.rotation.set(0, 0, rotRad);
-        mesh.position.set(-cx, -cy, part.assembledOffset.z + ez);
-      } else if (part.animGroup === 4) {
-        mesh.rotation.set(0, 0, rotRad);
-        mesh.position.set(0, 0, ez);
+      switch (part.animGroup) {
+        case 0: // Fixed housing / pins / spacers / bearings
+          mesh.rotation.set(0, 0, 0);
+          mesh.position.set(part.assembledOffset.x, part.assembledOffset.y, part.assembledOffset.z + ez);
+          break;
+        case 1: // Stage 1 eccentric input shaft
+          mesh.rotation.set(0, 0, this.phi);
+          mesh.position.set(0, 0, ez);
+          break;
+        case 2: // Stage 1 Disc 1
+          mesh.rotation.set(0, 0, rot1);
+          mesh.position.set(cx1, cy1, part.assembledOffset.z + ez);
+          break;
+        case 3: // Stage 1 Disc 2
+          mesh.rotation.set(0, 0, rot1);
+          mesh.position.set(-cx1, -cy1, part.assembledOffset.z + ez);
+          break;
+        case 4: // Single-stage Output Carrier
+        case 5: // Tandem Interstage Carrier + Stage 2 Eccentric Shaft
+          mesh.rotation.set(0, 0, rot1);
+          mesh.position.set(0, 0, ez);
+          break;
+        case 6: // Tandem Stage 2 Disc 1
+          mesh.rotation.set(0, 0, thetaOut);
+          mesh.position.set(cx2, cy2, part.assembledOffset.z + ez);
+          break;
+        case 7: // Tandem Stage 2 Disc 2
+          mesh.rotation.set(0, 0, thetaOut);
+          mesh.position.set(-cx2, -cy2, part.assembledOffset.z + ez);
+          break;
+        case 8: // Tandem Final Stage 2 Output Carrier
+          mesh.rotation.set(0, 0, thetaOut);
+          mesh.position.set(0, 0, ez);
+          break;
       }
     }
   }
@@ -192,8 +218,7 @@ export class Viewer3D {
   _loop() {
     requestAnimationFrame(() => this._loop());
     if (this.animating) {
-      this.phi += 0.055;
-      if (this.phi > 1e5) this.phi = 0;
+      this.phi += 0.045 * this.speed * this.direction;
       this.updateTransforms();
     }
     this.controls.update();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CycloReducto 2.0 Web — Sikloidal Redüktör Tasarım ve Tam Montaj CAD</title>
+  <title>CycloReducto 2.0 Web — Tek &amp; Tandem Sikloidal Redüktör CAD</title>
   <link rel="stylesheet" href="./docs/style.css">
   <script type="importmap">
   {
@@ -25,6 +25,11 @@
     <a class="btn-link" href="https://github.com/iskenderozkul/cycloidal-drive" target="_blank" rel="noopener">GitHub Repo</a>
   </header>
 
+  <div class="disclaimer-bar">
+    <span><strong>YASAL UYARI / SORUMLULUK REDDI:</strong> Bu simulasyon ve uretilen CAD dosyalari yalnizca egitim ve on tasarim amaclidir; uretim, kullanim veya dogabilecek hicbir zarar/ariza icin sorumluluk kabul edilmez.</span>
+    <button id="btnShowDisclaimer">Detayli Yasal Uyari</button>
+  </div>
+
   <main class="workspace">
     <aside class="sidebar">
       <div class="side-tabs">
@@ -32,6 +37,7 @@
         <button data-tab="tabCyc">Sikloid</button>
         <button data-tab="tabDisc">Disk/Delik</button>
         <button data-tab="tabHouse">Kasa/Rulman</button>
+        <button data-tab="tabTandem">Tandem (2K)</button>
       </div>
 
       <div class="side-body">
@@ -49,10 +55,7 @@
           <div class="field-row"><label>Sabit Pim Sayisi Zp</label><input id="pins" type="number" step="1" min="6" max="60"></div>
           <div class="field-row">
             <label>Lob Farki k (Zc=Zp-k)</label>
-            <select id="toothDiff">
-              <option value="1">1 - tek fark</option>
-              <option value="2">2 - ikili lob</option>
-            </select>
+            <select id="toothDiff"><option value="1">1 - tek fark</option><option value="2">2 - ikili lob</option></select>
           </div>
           <div class="field-row"><label>Pim Pitch Rw [mm]</label><input id="ringPitchRadius_mm" type="number" step="0.5" min="10"></div>
           <div class="field-row"><label>Eksantrisite e [mm]</label><input id="eccentricity_mm" type="number" step="0.05" min="0.2"></div>
@@ -85,15 +88,42 @@
           <div class="field-col"><label>Eksantrik Disk Rulmani</label><select id="centerBearingName"></select></div>
           <div class="field-col"><label>Cikis Ana Rulmani</label><select id="outputBearingName"></select></div>
         </div>
+
+        <div id="tabTandem" class="tab-pane">
+          <div class="tandem-box">
+            <label class="check-row" style="margin:0;font-weight:700;color:#38bdf8">
+              <input id="tandemMode" type="checkbox"> Tandem (2 Kademeli Reduktor) Aktif
+            </label>
+          </div>
+          <div id="tandemFields">
+            <div class="field-row"><label>K2 Sabit Pim Sayisi Zp2</label><input id="stage2Pins" type="number" step="1" min="6" max="60"></div>
+            <div class="field-row">
+              <label>K2 Lob Farki k2</label>
+              <select id="stage2ToothDiff"><option value="1">1 - tek fark</option><option value="2">2 - ikili lob</option></select>
+            </div>
+            <div class="field-row"><label>K2 Pim Pitch Rw2 [mm]</label><input id="stage2Rw" type="number" step="0.5" min="15"></div>
+            <div class="field-row"><label>K2 Eksantrisite e2 [mm]</label><input id="stage2Ecc" type="number" step="0.05" min="0.2"></div>
+            <div class="field-row"><label>K2 Sabit Pim Capi [mm]</label><input id="stage2RingPinDia" type="number" step="0.5" min="2"></div>
+            <label class="check-row"><input id="stage2DualDisc" type="checkbox"> K2 Cift Sikloidal Disk (180° Faz)</label>
+            <div class="field-row"><label>K2 Disk Kalinligi [mm]</label><input id="stage2DiscWidth" type="number" step="0.5" min="2"></div>
+            <div class="field-row"><label>K2 Ara Bilezik [mm]</label><input id="stage2SpacerWidth" type="number" step="0.5" min="0.5"></div>
+            <div class="field-row"><label>K2 Cikis Pimi Adedi</label><input id="stage2OutPinCount" type="number" step="1" min="3" max="16"></div>
+            <div class="field-row"><label>K2 Cikis Pimi Capi [mm]</label><input id="stage2OutPinDia" type="number" step="0.5" min="2"></div>
+            <div class="field-row"><label>K2 Cikis Pitch R_out2 [mm]</label><input id="stage2OutPitchR" type="number" step="0.5" min="6"></div>
+            <div class="field-col"><label>Ara Kademe Rulmani (Diyafram)</label><select id="interstageBearingName"></select></div>
+            <div class="field-col"><label>K2 Eksantrik Disk Rulmani</label><select id="stage2CenterBearingName"></select></div>
+            <button id="btnSuggestRw2" class="helper-btn">K1_2 ~ 0.70 icin Rw2 Oner</button>
+          </div>
+        </div>
       </div>
 
-      <div id="statusBox" class="status-box ok">Hazirlanıyor...</div>
+      <div id="statusBox" class="status-box ok">Hazirlaniyor...</div>
     </aside>
 
     <section class="main-area">
       <div class="view-tabs">
         <button class="vtab active" data-view="view3d">3B Tam Montaj &amp; Patlatma</button>
-        <button class="vtab" data-view="view2d">2B Kinematik Kesit</button>
+        <button class="vtab" data-view="view2d">2B Kinematik &amp; Animasyon</button>
         <button class="vtab" data-view="viewData">Kontroller, BOM &amp; Rapor</button>
         <div id="kpiStrip" class="kpi-strip"></div>
       </div>
@@ -101,8 +131,11 @@
       <div class="view-stage">
         <div id="view3d" class="view-pane active">
           <div class="toolbar">
-            <label class="inline">Patlatma: <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:120px"> <span id="lblExplode">0%</span></label>
+            <label class="inline">Patlatma: <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:105px"> <span id="lblExplode">0%</span></label>
             <button id="btn3dAnim">▶ 3B Calistir</button>
+            <label class="inline">Hiz: <input id="rngSpeed3d" type="range" min="0.1" max="4" step="0.1" value="1" style="width:75px"> <span id="lblSpeed3d">1.0x</span></label>
+            <button id="btn3dDir" data-dir="1">Yon: CCW</button>
+            <button id="btn3dReset">⟲ 0°</button>
             <button id="btn3dXray">Kasa Saydam</button>
             <button id="btn3dIso">Izometrik</button>
             <button id="btn3dTop">Ustten</button>
@@ -111,6 +144,7 @@
           </div>
           <div class="canvas-wrap">
             <div id="viewer3dContainer"></div>
+            <div class="badge3d-warn">UYARI: Yalnizca egitim/on tasarim amaclidir; hicbir sorumluluk kabul edilmez.</div>
             <aside class="parts-drawer">
               <h4>Parcalar &amp; Tekil Indirme</h4>
               <div id="partsList"></div>
@@ -120,11 +154,28 @@
 
         <div id="view2d" class="view-pane">
           <div class="toolbar">
-            <button id="btn2dAnim">▶ 2B Animasyon</button>
+            <button id="btn2dAnim">▶ Oynat</button>
+            <button id="btn2dStepBack">◀ -5°</button>
+            <button id="btn2dStepFwd">+5° ▶</button>
+            <button id="btn2dReset">⟲ 0°</button>
+            <label class="inline">Hiz: <input id="rngSpeed2d" type="range" min="0.1" max="4" step="0.1" value="1" style="width:70px"> <span id="lblSpeed2d">1.0x</span></label>
+            <button id="btn2dDir">Yon: CCW</button>
+            <label class="inline">Aci φ: <input id="rngPhi2d" type="range" min="0" max="1080" step="1" value="0" style="width:120px"> <span id="lblPhi2d">0°</span></label>
+            <label id="sel2dStageWrap" class="inline" style="display:none">Gorunum:
+              <select id="sel2dStage">
+                <option value="both">Yan Yana (1+2)</option>
+                <option value="s1">Kademe 1</option>
+                <option value="s2">Kademe 2</option>
+              </select>
+            </label>
+            <button id="btn2dFit">Sigdir</button>
+          </div>
+          <div class="toolbar" style="background:#111a2e">
             <label class="inline"><input id="chk2dHousing" type="checkbox" checked> Kasa &amp; Pimler</label>
             <label class="inline"><input id="chk2dDisc1" type="checkbox" checked> Disk 1</label>
             <label class="inline"><input id="chk2dDisc2" type="checkbox" checked> Disk 2 (180°)</label>
             <label class="inline"><input id="chk2dOutPins" type="checkbox" checked> Cikis Pimleri</label>
+            <label class="inline"><input id="chk2dForces" type="checkbox" checked> Temas Kuvvet Vektorleri</label>
           </div>
           <div class="canvas-wrap">
             <canvas id="canvas2d"></canvas>
@@ -161,6 +212,14 @@
       </div>
     </section>
   </main>
+
+  <div id="disclaimerModal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Yasal Uyari ve Sorumluluk Reddi</h3>
+      <p id="disclaimerText"></p>
+      <button id="btnCloseDisclaimer">Anladim / Kapat</button>
+    </div>
+  </div>
 
   <script type="module" src="./docs/app.js"></script>
 </body>

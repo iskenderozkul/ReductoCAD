@@ -558,16 +558,15 @@ public static class GeometryBuilder
         return holes;
     }
 
-    static List<List<Pt2>> CasingBoltHoles(DesignInput inp, DesignResult r, bool ccw = false)
+    static List<List<Pt2>> CasingBoltHoles(DesignInput inp, double boltCircleR, bool ccw = false)
     {
         var holes = new List<List<Pt2>>();
         int cnt = Math.Max(4, inp.HousingBoltCount);
-        double rad = r.HousingBoltCircleR;
         double hr = inp.HousingBoltDia_mm * 0.5;
         for (int i = 0; i < cnt; i++)
         {
             double a = 2.0 * Math.PI * i / cnt + Math.PI / cnt;
-            holes.Add(Poly2D.Circle(rad * Math.Cos(a), rad * Math.Sin(a), hr, 20, ccw));
+            holes.Add(Poly2D.Circle(boltCircleR * Math.Cos(a), boltCircleR * Math.Sin(a), hr, 20, ccw));
         }
         return holes;
     }
@@ -579,484 +578,526 @@ public static class GeometryBuilder
         return Poly2D.ScallopedRing(r.Rw, pocketR, r.Zp, wallInR, ccw);
     }
 
-    public static Assembly3D BuildAssembly(DesignInput inp, DesignResult r)
+    static SolidPart BuildHousingBasePart(DesignInput inp, DesignResult r, double outerR, double boltCircleR, double explodeZ)
     {
-        var asm = new Assembly3D { Input = inp, Result = r };
         var st = r.Stackup;
-        int boreSegs = 64;
-        int pinSegs = 24;
-        int outerSegs = 96;
-
-        // ============================================================
-        // 1. 01_housing_base (Single watertight stepped manifold shell)
-        // ============================================================
+        int boreSegs = 64, pinSegs = 24, outerSegs = 96;
         var pBase = new SolidPart
         {
             FileSlug = "01_housing_base",
             DisplayName = "01 Alt Govde (Motor & Pim Kasasi)",
             Material = inp.DiscSteel.Name,
             DefaultR = 75, DefaultG = 95, DefaultB = 120, DefaultOpacity = 0.85,
-            ExplodeZ = -28.0,
+            ExplodeZ = explodeZ,
             AnimationGroup = 0
         };
+        double shaftClearR = Math.Max(inp.InputShaftDia_mm * 0.5 + 1.2, 4.0);
+        double pilotR = Math.Max(shaftClearR + 1.0, inp.MotorMount.PilotDia_mm * 0.5 + 0.15);
+        double pilotDepth = Math.Min(inp.MotorMount.PilotDepth_mm, inp.BaseThickness_mm * 0.35);
+        double pinSocketDepth = Math.Min(2.0, inp.BaseThickness_mm * 0.3);
+        double zSocketBot = st.BaseZ1 - pinSocketDepth;
+
+        var outerCircle = Poly2D.Circle(0, 0, outerR, outerSegs, true);
+        var casingBolts = CasingBoltHoles(inp, boltCircleR, false);
+        var motorBolts = MotorBoltHoles(inp.MotorMount, false);
+        var scallopedHole = ScallopedHousingCavity(r, false);
+
+        bool pilotSeparate = pilotR > shaftClearR + 0.5 && pilotDepth > 0.2;
+        double zPilotTop = pilotSeparate ? pilotDepth : 0.0;
+
+        AddSideWall(pBase, outerCircle, 0.0, st.HousingTopZ, true);
+        foreach (var cb in casingBolts) AddSideWall(pBase, cb, 0.0, st.HousingTopZ, false);
+        foreach (var mb in motorBolts) AddSideWall(pBase, mb, 0.0, st.BaseZ1, false);
+
+        var botPoly = new Poly2D { Outer = new List<Pt2>(outerCircle) };
+        botPoly.Holes.Add(Poly2D.Circle(0, 0, pilotSeparate ? pilotR : shaftClearR, boreSegs, false));
+        botPoly.Holes.AddRange(motorBolts);
+        botPoly.Holes.AddRange(casingBolts);
+        AddCapFace(pBase, botPoly, 0.0, false);
+
+        if (pilotSeparate)
         {
-            double shaftClearR = Math.Max(inp.InputShaftDia_mm * 0.5 + 1.2, 4.0);
-            double pilotR = Math.Max(shaftClearR + 1.0, inp.MotorMount.PilotDia_mm * 0.5 + 0.15);
-            double pilotDepth = Math.Min(inp.MotorMount.PilotDepth_mm, inp.BaseThickness_mm * 0.35);
-            double pinSocketDepth = Math.Min(2.0, inp.BaseThickness_mm * 0.3);
-            double zSocketBot = st.BaseZ1 - pinSocketDepth;
-
-            var outerCircle = Poly2D.Circle(0, 0, r.HousingOuterR, outerSegs, true);
-            var casingBolts = CasingBoltHoles(inp, r, false);
-            var motorBolts = MotorBoltHoles(inp.MotorMount, false);
-            var scallopedHole = ScallopedHousingCavity(r, false);
-
-            // Check that pilot + motor bolts sit strictly inside scalloped cavity
-            bool pilotSeparate = pilotR > shaftClearR + 0.5 && pilotDepth > 0.2;
-            double zPilotTop = pilotSeparate ? pilotDepth : 0.0;
-
-            // Continuous outer cylinder wall 0 -> HousingTopZ
-            AddSideWall(pBase, outerCircle, 0.0, st.HousingTopZ, true);
-            // Continuous casing bolt hole walls 0 -> HousingTopZ
-            foreach (var cb in casingBolts) AddSideWall(pBase, cb, 0.0, st.HousingTopZ, false);
-            // Continuous motor bolt hole walls 0 -> BaseZ1
-            foreach (var mb in motorBolts) AddSideWall(pBase, mb, 0.0, st.BaseZ1, false);
-
-            // Bottom face Z = 0
-            var botPoly = new Poly2D { Outer = new List<Pt2>(outerCircle) };
-            botPoly.Holes.Add(Poly2D.Circle(0, 0, pilotSeparate ? pilotR : shaftClearR, boreSegs, false));
-            botPoly.Holes.AddRange(motorBolts);
-            botPoly.Holes.AddRange(casingBolts);
-            AddCapFace(pBase, botPoly, 0.0, false);
-
-            if (pilotSeparate)
-            {
-                // Pilot recess wall 0 -> zPilotTop
-                AddSideWall(pBase, Poly2D.Circle(0, 0, pilotR, boreSegs, false), 0.0, zPilotTop, false);
-                // Pilot step shoulder at zPilotTop (faces -Z downward to motor)
-                var stepPoly = new Poly2D { Outer = Poly2D.Circle(0, 0, pilotR, boreSegs, true) };
-                stepPoly.Holes.Add(Poly2D.Circle(0, 0, shaftClearR, boreSegs, false));
-                AddCapFace(pBase, stepPoly, zPilotTop, false);
-            }
-
-            // Central shaft bore wall zPilotTop -> BaseZ1
-            AddSideWall(pBase, Poly2D.Circle(0, 0, shaftClearR, boreSegs, false), zPilotTop, st.BaseZ1, false);
-
-            // Pin sockets from zSocketBot -> BaseZ1 (if strictly inside scalloped cavity & clear of motor bolts)
-            double maxMotorBoltOuter = inp.MotorMount.IsSquarePattern
-                ? inp.MotorMount.BoltSpacing_mm * Math.Sqrt(2) * 0.5 + inp.MotorMount.BoltHoleDia_mm * 0.5
-                : inp.MotorMount.BoltSpacing_mm * 0.5 + inp.MotorMount.BoltHoleDia_mm * 0.5;
-            bool includeSockets = r.Rw - r.rp - 0.5 > Math.Max(shaftClearR, maxMotorBoltOuter) + 0.5;
-
-            if (includeSockets)
-            {
-                for (int j = 0; j < r.Zp; j++)
-                {
-                    double a = 2.0 * Math.PI * j / r.Zp;
-                    var sock = Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), r.rp + 0.05, pinSegs, false);
-                    AddSideWall(pBase, sock, zSocketBot, st.BaseZ1, false);
-                    AddCapFace(pBase, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(sock), true) }, zSocketBot, true);
-                }
-            }
-
-            // Cavity floor at Z = BaseZ1 (bounded externally by ScallopedCavity, internally by shaft bore + motor bolts + pin sockets)
-            var floorPoly = new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(scallopedHole), true) };
-            floorPoly.Holes.Add(Poly2D.Circle(0, 0, shaftClearR, boreSegs, false));
-            floorPoly.Holes.AddRange(motorBolts);
-            if (includeSockets)
-            {
-                for (int j = 0; j < r.Zp; j++)
-                {
-                    double a = 2.0 * Math.PI * j / r.Zp;
-                    floorPoly.Holes.Add(Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), r.rp + 0.05, pinSegs, false));
-                }
-            }
-            AddCapFace(pBase, floorPoly, st.BaseZ1, true);
-
-            // Scalloped inner wall BaseZ1 -> HousingTopZ
-            AddSideWall(pBase, scallopedHole, st.BaseZ1, st.HousingTopZ, false);
-
-            // Housing top mating face at HousingTopZ
-            var topPoly = new Poly2D { Outer = new List<Pt2>(outerCircle) };
-            topPoly.Holes.Add(scallopedHole);
-            topPoly.Holes.AddRange(casingBolts);
-            AddCapFace(pBase, topPoly, st.HousingTopZ, true);
-
-            asm.Parts.Add(pBase);
+            AddSideWall(pBase, Poly2D.Circle(0, 0, pilotR, boreSegs, false), 0.0, zPilotTop, false);
+            var stepPoly = new Poly2D { Outer = Poly2D.Circle(0, 0, pilotR, boreSegs, true) };
+            stepPoly.Holes.Add(Poly2D.Circle(0, 0, shaftClearR, boreSegs, false));
+            AddCapFace(pBase, stepPoly, zPilotTop, false);
         }
+        AddSideWall(pBase, Poly2D.Circle(0, 0, shaftClearR, boreSegs, false), zPilotTop, st.BaseZ1, false);
 
-        // ============================================================
-        // 2. 02_ring_pins (Zp hardened pins or roller outer sleeves)
-        // ============================================================
-        var pPins = new SolidPart
+        double maxMotorBoltOuter = inp.MotorMount.IsSquarePattern
+            ? inp.MotorMount.BoltSpacing_mm * Math.Sqrt(2) * 0.5 + inp.MotorMount.BoltHoleDia_mm * 0.5
+            : inp.MotorMount.BoltSpacing_mm * 0.5 + inp.MotorMount.BoltHoleDia_mm * 0.5;
+        bool includeSockets = r.Rw - r.rp - 0.5 > Math.Max(shaftClearR, maxMotorBoltOuter) + 0.5;
+
+        if (includeSockets)
         {
-            FileSlug = "02_ring_pins",
-            DisplayName = "02 Sabit Kasa Pimleri",
-            Material = inp.UseBearingRollers ? inp.RollerBearing.Designation : "DIN 6325 Sert Celik",
-            DefaultR = 185, DefaultG = 195, DefaultB = 210, DefaultOpacity = 1.0,
-            ExplodeZ = -14.0,
-            AnimationGroup = 0
-        };
-        {
-            double z0 = st.RingPinsZ0;
-            double z1 = st.RingPinsZ1;
             for (int j = 0; j < r.Zp; j++)
             {
                 double a = 2.0 * Math.PI * j / r.Zp;
-                var pinPoly = new Poly2D { Outer = Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), r.rp, pinSegs, true) };
-                if (inp.UseBearingRollers)
-                    pinPoly.Holes.Add(Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), inp.RollerBearing.Bore * 0.5, 16, false));
-                AddPrism(pPins, pinPoly, z0, z1);
+                var sock = Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), r.rp + 0.05, pinSegs, false);
+                AddSideWall(pBase, sock, zSocketBot, st.BaseZ1, false);
+                AddCapFace(pBase, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(sock), true) }, zSocketBot, true);
             }
-            asm.Parts.Add(pPins);
         }
 
-        // ============================================================
-        // 3. 03_cycloidal_disc_1 (Exact epitrochoid + center bore + N_out holes)
-        // ============================================================
-        var pDisc1 = new SolidPart
+        var floorPoly = new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(scallopedHole), true) };
+        floorPoly.Holes.Add(Poly2D.Circle(0, 0, shaftClearR, boreSegs, false));
+        floorPoly.Holes.AddRange(motorBolts);
+        if (includeSockets)
         {
-            FileSlug = "03_cycloidal_disc_1",
-            DisplayName = "03 Sikloidal Disk 1",
-            Material = inp.DiscSteel.Name,
-            DefaultR = 215, DefaultG = 165, DefaultB = 70, DefaultOpacity = 1.0,
-            AssembledOffset = new Pt3(r.e, 0, st.Disc1Z0),
-            ExplodeZ = -6.0,
-            AnimationGroup = 2
+            for (int j = 0; j < r.Zp; j++)
+            {
+                double a = 2.0 * Math.PI * j / r.Zp;
+                floorPoly.Holes.Add(Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), r.rp + 0.05, pinSegs, false));
+            }
+        }
+        AddCapFace(pBase, floorPoly, st.BaseZ1, true);
+        AddSideWall(pBase, scallopedHole, st.BaseZ1, st.HousingTopZ, false);
+        var topPoly = new Poly2D { Outer = new List<Pt2>(outerCircle) };
+        topPoly.Holes.Add(scallopedHole);
+        topPoly.Holes.AddRange(casingBolts);
+        AddCapFace(pBase, topPoly, st.HousingTopZ, true);
+        return pBase;
+    }
+
+    static SolidPart BuildRingPinsPart(string slug, string name, DesignInput inp, DesignResult r, double z0, double z1, double explodeZ)
+    {
+        var pPins = new SolidPart
+        {
+            FileSlug = slug, DisplayName = name,
+            Material = inp.UseBearingRollers ? inp.RollerBearing.Designation : "DIN 6325 Sert Celik",
+            DefaultR = 185, DefaultG = 195, DefaultB = 210, DefaultOpacity = 1.0,
+            ExplodeZ = explodeZ, AnimationGroup = 0
         };
+        for (int j = 0; j < r.Zp; j++)
         {
-            var poly = new Poly2D();
-            for (int i = 0; i < r.ProfileX.Length; i++)
-                poly.Outer.Add(new Pt2(r.ProfileX[i], r.ProfileY[i]));
-            Poly2D.EnsureWinding(poly.Outer, true);
-            poly.Holes.Add(Poly2D.Circle(0, 0, r.BoreRadius, boreSegs, false));
-            foreach (var h in r.Disc1Holes)
-                poly.Holes.Add(Poly2D.Circle(h.CenterX, h.CenterY, h.Radius, 32, false));
-
-            AddPrism(pDisc1, poly, 0.0, inp.DiscWidth_mm);
-            asm.Parts.Add(pDisc1);
+            double a = 2.0 * Math.PI * j / r.Zp;
+            var pinPoly = new Poly2D { Outer = Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), r.rp, 24, true) };
+            if (inp.UseBearingRollers)
+                pinPoly.Holes.Add(Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), inp.RollerBearing.Bore * 0.5, 16, false));
+            AddPrism(pPins, pinPoly, z0, z1);
         }
+        return pPins;
+    }
 
-        // ============================================================
-        // 4. 04_cycloidal_disc_2 (180-deg phased twin disc)
-        // ============================================================
-        if (inp.DualDisc)
+    static SolidPart BuildDiscPart(string slug, string name, DesignInput inp, DesignResult r, bool isDisc2, double width, Pt3 off, double explodeZ, int animGroup, byte cr, byte cg, byte cb)
+    {
+        var p = new SolidPart
         {
-            var pDisc2 = new SolidPart
-            {
-                FileSlug = "04_cycloidal_disc_2",
-                DisplayName = "04 Sikloidal Disk 2 (180° Faz)",
-                Material = inp.DiscSteel.Name,
-                DefaultR = 110, DefaultG = 175, DefaultB = 135, DefaultOpacity = 1.0,
-                AssembledOffset = new Pt3(-r.e, 0, st.Disc2Z0),
-                ExplodeZ = 8.0,
-                AnimationGroup = 3
-            };
-            var poly = new Poly2D();
-            for (int i = 0; i < r.Disc2ProfileX.Length; i++)
-                poly.Outer.Add(new Pt2(r.Disc2ProfileX[i], r.Disc2ProfileY[i]));
-            Poly2D.EnsureWinding(poly.Outer, true);
-            poly.Holes.Add(Poly2D.Circle(0, 0, r.BoreRadius, boreSegs, false));
-            foreach (var h in r.Disc2Holes)
-                poly.Holes.Add(Poly2D.Circle(h.CenterX, h.CenterY, h.Radius, 32, false));
+            FileSlug = slug, DisplayName = name, Material = inp.DiscSteel.Name,
+            DefaultR = cr, DefaultG = cg, DefaultB = cb, DefaultOpacity = 1.0,
+            AssembledOffset = off, ExplodeZ = explodeZ, AnimationGroup = animGroup
+        };
+        var px = isDisc2 ? r.Disc2ProfileX : r.ProfileX;
+        var py = isDisc2 ? r.Disc2ProfileY : r.ProfileY;
+        var poly = new Poly2D();
+        for (int i = 0; i < px.Length; i++) poly.Outer.Add(new Pt2(px[i], py[i]));
+        Poly2D.EnsureWinding(poly.Outer, true);
+        poly.Holes.Add(Poly2D.Circle(0, 0, r.BoreRadius, 64, false));
+        foreach (var h in (isDisc2 ? r.Disc2Holes : r.Disc1Holes))
+            poly.Holes.Add(Poly2D.Circle(h.CenterX, h.CenterY, h.Radius, 32, false));
+        AddPrism(p, poly, 0.0, width);
+        return p;
+    }
 
-            AddPrism(pDisc2, poly, 0.0, inp.DiscWidth_mm);
-            asm.Parts.Add(pDisc2);
+    static SolidPart BuildSpacerPart(string slug, string name, DesignResult r, Bearing centerBearing, double width, double z0, double explodeZ)
+    {
+        var p = new SolidPart
+        {
+            FileSlug = slug, DisplayName = name, Material = "Ck45 / Paslanmaz",
+            DefaultR = 170, DefaultG = 140, DefaultB = 200, DefaultOpacity = 1.0,
+            AssembledOffset = new Pt3(0, 0, z0), ExplodeZ = explodeZ, AnimationGroup = 0
+        };
+        AddPrism(p, new Poly2D
+        {
+            Outer = Poly2D.Circle(0, 0, centerBearing.OD * 0.5 + 2.0, 64, true),
+            Holes = { Poly2D.Circle(0, 0, centerBearing.Bore * 0.5 + r.e + 0.5, 64, false) }
+        }, 0.0, width);
+        return p;
+    }
 
-            // 6. 06_spacer_ring (Between Disc 1 & Disc 2)
-            var pSpacer = new SolidPart
-            {
-                FileSlug = "06_spacer_ring",
-                DisplayName = "06 Ara Bilezik (Spacer)",
-                Material = "Ck45 / Paslanmaz",
-                DefaultR = 170, DefaultG = 140, DefaultB = 200, DefaultOpacity = 1.0,
-                AssembledOffset = new Pt3(0, 0, st.SpacerZ0),
-                ExplodeZ = 1.0,
-                AnimationGroup = 0
-            };
-            var spPoly = new Poly2D
-            {
-                Outer = Poly2D.Circle(0, 0, inp.CenterBearing.OD * 0.5 + 2.0, boreSegs, true),
-                Holes = { Poly2D.Circle(0, 0, inp.CenterBearing.Bore * 0.5 + r.e + 0.5, boreSegs, false) }
-            };
-            AddPrism(pSpacer, spPoly, 0.0, inp.SpacerWidth_mm);
-            asm.Parts.Add(pSpacer);
-        }
-
-        // ============================================================
-        // 5. 05_eccentric_shaft (Twin 180-deg cams + D-bore motor shaft)
-        // ============================================================
+    static SolidPart BuildEccentricShaftPart(DesignInput inp, DesignResult r, double explodeZ)
+    {
+        var st = r.Stackup;
         var pShaft = new SolidPart
         {
-            FileSlug = "05_eccentric_shaft",
-            DisplayName = "05 Eksantrik Giris Mili",
+            FileSlug = "05_eccentric_shaft", DisplayName = "05 Eksantrik Giris Mili",
             Material = inp.ShaftSteel.Name,
             DefaultR = 200, DefaultG = 115, DefaultB = 115, DefaultOpacity = 1.0,
-            ExplodeZ = -19.0,
-            AnimationGroup = 1
+            ExplodeZ = explodeZ, AnimationGroup = 1
         };
+        double rCam = inp.CenterBearing.Bore * 0.5;
+        double rShaftBore = inp.InputShaftDia_mm * 0.5;
+        double rCollar = rCam + r.e + 1.2;
+        double rNeck = rCam - r.e - 0.15;
+        bool dFlat = inp.InputShaftDia_mm <= 6.5;
+        List<Pt2> MakeBore(bool ccw) => dFlat
+            ? Poly2D.DShaftCircle(0, 0, rShaftBore, 0.45, 36, ccw)
+            : Poly2D.Circle(0, 0, rShaftBore, 36, ccw);
+
+        if (rNeck >= rShaftBore + 0.4)
         {
-            double rCam = inp.CenterBearing.Bore * 0.5;
-            double rShaftBore = inp.InputShaftDia_mm * 0.5;
-            double rCollar = rCam + r.e + 1.2;
-            double rNeck = rCam - r.e - 0.15;
-            bool dFlat = inp.InputShaftDia_mm <= 6.5;
-            List<Pt2> MakeBore(bool ccw) => dFlat
-                ? Poly2D.DShaftCircle(0, 0, rShaftBore, 0.45, 36, ccw)
-                : Poly2D.Circle(0, 0, rShaftBore, 36, ccw);
+            double z0 = st.EccentricCollarZ0, z1 = st.Disc1Z0, z2 = st.Disc1Z1;
+            double z3 = inp.DualDisc ? st.Disc2Z0 : st.Disc1Z1;
+            double z4 = inp.DualDisc ? st.Disc2Z1 : st.Disc1Z1;
+            double z5 = st.EccentricPilotZ1;
+            var boreLoop = MakeBore(false);
+            AddSideWall(pShaft, boreLoop, z0, z5, false);
 
-            if (rNeck >= rShaftBore + 0.4)
-            {
-                // Strictly nested single watertight manifold shell!
-                double z0 = st.EccentricCollarZ0;
-                double z1 = st.Disc1Z0;
-                double z2 = st.Disc1Z1;
-                double z3 = inp.DualDisc ? st.Disc2Z0 : st.Disc1Z1;
-                double z4 = inp.DualDisc ? st.Disc2Z1 : st.Disc1Z1;
-                double z5 = st.EccentricPilotZ1;
-
-                // Continuous motor shaft bore from z0 to z5
-                var boreLoop = MakeBore(false);
-                AddSideWall(pShaft, boreLoop, z0, z5, false);
-
-                // Bottom thrust collar z0 -> z1
-                var collarOut = Poly2D.Circle(0, 0, rCollar, 48, true);
-                var cam1Out = Poly2D.Circle(r.e, 0, rCam, 48, true);
-                AddCapFace(pShaft, new Poly2D { Outer = collarOut, Holes = { boreLoop } }, z0, false);
-                AddSideWall(pShaft, collarOut, z0, z1, true);
-                AddCapFace(pShaft, new Poly2D { Outer = collarOut, Holes = { Poly2D.EnsureWinding(new List<Pt2>(cam1Out), false) } }, z1, true);
-
-                // Cam 1 (+e, 0) z1 -> z2
-                AddSideWall(pShaft, cam1Out, z1, z2, true);
-                var neckOut = Poly2D.Circle(0, 0, rNeck, 48, true);
-                AddCapFace(pShaft, new Poly2D { Outer = cam1Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, z2, true);
-
-                if (inp.DualDisc)
-                {
-                    // Center neck z2 -> z3
-                    AddSideWall(pShaft, neckOut, z2, z3, true);
-                    var cam2Out = Poly2D.Circle(-r.e, 0, rCam, 48, true);
-                    AddCapFace(pShaft, new Poly2D { Outer = cam2Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, z3, false);
-
-                    // Cam 2 (-e, 0) z3 -> z4
-                    AddSideWall(pShaft, cam2Out, z3, z4, true);
-                    AddCapFace(pShaft, new Poly2D { Outer = cam2Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, z4, true);
-
-                    // Top pilot journal z4 -> z5
-                    AddSideWall(pShaft, neckOut, z4, z5, true);
-                    AddCapFace(pShaft, new Poly2D { Outer = neckOut, Holes = { boreLoop } }, z5, true);
-                }
-                else
-                {
-                    AddSideWall(pShaft, neckOut, z2, z5, true);
-                    AddCapFace(pShaft, new Poly2D { Outer = neckOut, Holes = { boreLoop } }, z5, true);
-                }
-            }
-            else
-            {
-                // Fallback when wall between bore and cam is thin: build shaft + cams as clean closed prisms
-                var baseShaft = new Poly2D { Outer = Poly2D.Circle(0, 0, rShaftBore + 1.0, 36, true), Holes = { MakeBore(false) } };
-                AddPrism(pShaft, baseShaft, st.EccentricCollarZ0, st.EccentricPilotZ1);
-                AddPrism(pShaft, new Poly2D { Outer = Poly2D.Circle(r.e, 0, rCam, 48, true), Holes = { MakeBore(false) } }, st.Disc1Z0, st.Disc1Z1);
-                if (inp.DualDisc)
-                    AddPrism(pShaft, new Poly2D { Outer = Poly2D.Circle(-r.e, 0, rCam, 48, true), Holes = { MakeBore(false) } }, st.Disc2Z0, st.Disc2Z1);
-            }
-            asm.Parts.Add(pShaft);
-        }
-
-        // ============================================================
-        // 7. 07_output_carrier (Output pins + backing flange + hub)
-        // ============================================================
-        var pCarrier = new SolidPart
-        {
-            FileSlug = "07_output_carrier",
-            DisplayName = "07 Cikis Tasiyici & Pimler",
-            Material = inp.ShaftSteel.Name,
-            DefaultR = 110, DefaultG = 185, DefaultB = 195, DefaultOpacity = 1.0,
-            ExplodeZ = 19.0,
-            AnimationGroup = 4
-        };
-        {
-            double zPin0 = st.OutputPinsZ0;
-            double zFlg0 = st.CarrierFlangeZ0;
-            double zFlg1 = st.CarrierFlangeZ1;
-            double zHub1 = st.OutputHubZ1;
-            double pinR = inp.OutputPinDia_mm * 0.5;
-            double hubR = Math.Min(r.CarrierFlangeR - 0.5, inp.OutputBearing.Bore * 0.5);
-            double centerPilotBoreR = Math.Max(4.0, Math.Min(hubR - 3.0, inp.InputShaftDia_mm * 0.5 + r.e + 1.5));
-
-            var flangeOut = Poly2D.Circle(0, 0, r.CarrierFlangeR, 72, true);
-            var hubOut = Poly2D.Circle(0, 0, hubR, 64, true);
-            var centerHole = Poly2D.Circle(0, 0, centerPilotBoreR, 36, false);
-
-            // Output pins (zPin0 -> zFlg0)
-            var outPinLoops = new List<List<Pt2>>();
-            int nOut = Math.Max(3, inp.OutputPinCount);
-            for (int m = 0; m < nOut; m++)
-            {
-                double g = 2.0 * Math.PI * m / nOut;
-                double px = inp.OutputPitchRadius_mm * Math.Cos(g);
-                double py = inp.OutputPitchRadius_mm * Math.Sin(g);
-                var pLoop = Poly2D.Circle(px, py, pinR, 28, true);
-                outPinLoops.Add(pLoop);
-                AddCapFace(pCarrier, new Poly2D { Outer = pLoop }, zPin0, false);
-                AddSideWall(pCarrier, pLoop, zPin0, zFlg0, true);
-            }
-
-            // Carrier flange bottom face at zFlg0 (minus center hole & output pin holes)
-            var flgBot = new Poly2D { Outer = flangeOut, Holes = { centerHole } };
-            foreach (var pl in outPinLoops)
-                flgBot.Holes.Add(Poly2D.EnsureWinding(new List<Pt2>(pl), false));
-            AddCapFace(pCarrier, flgBot, zFlg0, false);
-
-            // Carrier flange outer wall zFlg0 -> zFlg1
-            AddSideWall(pCarrier, flangeOut, zFlg0, zFlg1, true);
-
-            // Carrier flange top step zFlg1 (annulus between hubOut and flangeOut)
-            var flgTop = new Poly2D
-            {
-                Outer = flangeOut,
-                Holes = { Poly2D.EnsureWinding(new List<Pt2>(hubOut), false) }
-            };
-            AddCapFace(pCarrier, flgTop, zFlg1, true);
-
-            // Hub outer wall zFlg1 -> zHub1 + continuous center bore zFlg0 -> zHub1
-            AddSideWall(pCarrier, hubOut, zFlg1, zHub1, true);
-            AddSideWall(pCarrier, centerHole, zFlg0, zHub1, false);
-
-            // Output mounting bolt holes on top of hub (4 blind holes inside hub ring)
-            double mountBoltR = (centerPilotBoreR + hubR) * 0.5;
-            var mountHoles = new List<List<Pt2>>();
-            if (hubR - centerPilotBoreR >= 6.0 && zHub1 - zFlg1 > 2.5)
-            {
-                double zHoleBot = zFlg1 + 0.5;
-                for (int k = 0; k < 4; k++)
-                {
-                    double a = 2.0 * Math.PI * k / 4.0 + Math.PI * 0.25;
-                    var mh = Poly2D.Circle(mountBoltR * Math.Cos(a), mountBoltR * Math.Sin(a), 1.7, 16, false);
-                    mountHoles.Add(mh);
-                    AddSideWall(pCarrier, mh, zHoleBot, zHub1, false);
-                    AddCapFace(pCarrier, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(mh), true) }, zHoleBot, true);
-                }
-            }
-
-            var hubTop = new Poly2D { Outer = hubOut, Holes = { centerHole } };
-            hubTop.Holes.AddRange(mountHoles);
-            AddCapFace(pCarrier, hubTop, zHub1, true);
-
-            asm.Parts.Add(pCarrier);
-        }
-
-        // ============================================================
-        // 8. 08_housing_cover (Upper cover with output bearing seat & pin sockets)
-        // ============================================================
-        var pCover = new SolidPart
-        {
-            FileSlug = "08_housing_cover",
-            DisplayName = "08 Ust Kapak (Rulman Yatagi)",
-            Material = inp.DiscSteel.Name,
-            DefaultR = 85, DefaultG = 110, DefaultB = 140, DefaultOpacity = 0.70,
-            AssembledOffset = new Pt3(0, 0, st.CoverZ0),
-            ExplodeZ = 34.0,
-            AnimationGroup = 0
-        };
-        {
-            double hTotal = inp.CoverThickness_mm;
-            double hLip = st.CoverLipHeight;
-            double bearR = inp.OutputBearing.OD * 0.5 + 0.05;
-            double lipR = bearR - 1.5;
-            double sockDepth = Math.Min(st.RingPinsZ1 - st.HousingTopZ, hTotal * 0.45);
-            bool hasPinSockets = sockDepth > 0.3 && (r.Rw - r.rp - 0.3 > bearR + 0.3);
-
-            var outerCircle = Poly2D.Circle(0, 0, r.HousingOuterR, outerSegs, true);
-            var casingBolts = CasingBoltHoles(inp, r, false);
-            var lipHole = Poly2D.Circle(0, 0, lipR, boreSegs, false);
-            var bearHole = Poly2D.Circle(0, 0, bearR, boreSegs, false);
-
-            // Continuous outer wall 0 -> hTotal & casing bolt walls 0 -> hTotal
-            AddSideWall(pCover, outerCircle, 0.0, hTotal, true);
-            foreach (var cb in casingBolts) AddSideWall(pCover, cb, 0.0, hTotal, false);
-
-            // Underside Z = 0
-            var botPoly = new Poly2D { Outer = outerCircle, Holes = { lipHole } };
-            botPoly.Holes.AddRange(casingBolts);
-            if (hasPinSockets)
-            {
-                for (int j = 0; j < r.Zp; j++)
-                {
-                    double a = 2.0 * Math.PI * j / r.Zp;
-                    var sock = Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), r.rp + 0.05, pinSegs, false);
-                    botPoly.Holes.Add(sock);
-                    AddSideWall(pCover, sock, 0.0, sockDepth, false);
-                    AddCapFace(pCover, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(sock), true) }, sockDepth, false);
-                }
-            }
-            AddCapFace(pCover, botPoly, 0.0, false);
-
-            // Inner lip bore 0 -> hLip
-            AddSideWall(pCover, lipHole, 0.0, hLip, false);
-            // Bearing shoulder step at hLip (faces +Z)
-            var stepPoly = new Poly2D
-            {
-                Outer = Poly2D.EnsureWinding(new List<Pt2>(bearHole), true),
-                Holes = { lipHole }
-            };
-            AddCapFace(pCover, stepPoly, hLip, true);
-
-            // Bearing outer seat wall hLip -> hTotal
-            AddSideWall(pCover, bearHole, hLip, hTotal, false);
-
-            // Cover top face at hTotal
-            var topPoly = new Poly2D { Outer = outerCircle, Holes = { bearHole } };
-            topPoly.Holes.AddRange(casingBolts);
-            AddCapFace(pCover, topPoly, hTotal, true);
-
-            asm.Parts.Add(pCover);
-        }
-
-        // ============================================================
-        // 9. 09_bearings (Eccentric bearings + Output main bearing)
-        // ============================================================
-        var pBearings = new SolidPart
-        {
-            FileSlug = "09_bearings",
-            DisplayName = "09 Rulmanlar (Eksantrik & Cikis)",
-            Material = $"{inp.CenterBearing.Designation} + {inp.OutputBearing.Designation}",
-            DefaultR = 140, DefaultG = 145, DefaultB = 155, DefaultOpacity = 0.90,
-            ExplodeZ = 27.0,
-            AnimationGroup = 0
-        };
-        {
-            // Center bearing 1 at (+e, 0, Disc1Z0..Disc1Z1)
-            var cb1 = new Poly2D
-            {
-                Outer = Poly2D.Circle(r.e, 0, inp.CenterBearing.OD * 0.5, 48, true),
-                Holes = { Poly2D.Circle(r.e, 0, inp.CenterBearing.Bore * 0.5, 48, false) }
-            };
-            AddPrism(pBearings, cb1, st.Disc1Z0, st.Disc1Z1);
+            var collarOut = Poly2D.Circle(0, 0, rCollar, 48, true);
+            var cam1Out = Poly2D.Circle(r.e, 0, rCam, 48, true);
+            AddCapFace(pShaft, new Poly2D { Outer = collarOut, Holes = { boreLoop } }, z0, false);
+            AddSideWall(pShaft, collarOut, z0, z1, true);
+            AddCapFace(pShaft, new Poly2D { Outer = collarOut, Holes = { Poly2D.EnsureWinding(new List<Pt2>(cam1Out), false) } }, z1, true);
+            AddSideWall(pShaft, cam1Out, z1, z2, true);
+            var neckOut = Poly2D.Circle(0, 0, rNeck, 48, true);
+            AddCapFace(pShaft, new Poly2D { Outer = cam1Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, z2, true);
 
             if (inp.DualDisc)
             {
-                var cb2 = new Poly2D
-                {
-                    Outer = Poly2D.Circle(-r.e, 0, inp.CenterBearing.OD * 0.5, 48, true),
-                    Holes = { Poly2D.Circle(-r.e, 0, inp.CenterBearing.Bore * 0.5, 48, false) }
-                };
-                AddPrism(pBearings, cb2, st.Disc2Z0, st.Disc2Z1);
+                AddSideWall(pShaft, neckOut, z2, z3, true);
+                var cam2Out = Poly2D.Circle(-r.e, 0, rCam, 48, true);
+                AddCapFace(pShaft, new Poly2D { Outer = cam2Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, z3, false);
+                AddSideWall(pShaft, cam2Out, z3, z4, true);
+                AddCapFace(pShaft, new Poly2D { Outer = cam2Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, z4, true);
+                AddSideWall(pShaft, neckOut, z4, z5, true);
             }
-
-            // Output bearing seated in upper cover
-            double obZ0 = st.CoverZ0 + st.CoverLipHeight;
-            double obZ1 = obZ0 + inp.OutputBearing.Width;
-            var ob = new Poly2D
+            else
             {
-                Outer = Poly2D.Circle(0, 0, inp.OutputBearing.OD * 0.5, 64, true),
-                Holes = { Poly2D.Circle(0, 0, inp.OutputBearing.Bore * 0.5, 64, false) }
-            };
-            AddPrism(pBearings, ob, obZ0, obZ1);
-            asm.Parts.Add(pBearings);
+                AddSideWall(pShaft, neckOut, z2, z5, true);
+            }
+            AddCapFace(pShaft, new Poly2D { Outer = neckOut, Holes = { boreLoop } }, z5, true);
+        }
+        else
+        {
+            AddPrism(pShaft, new Poly2D { Outer = Poly2D.Circle(0, 0, rShaftBore + 1.0, 36, true), Holes = { MakeBore(false) } }, st.EccentricCollarZ0, st.EccentricPilotZ1);
+            AddPrism(pShaft, new Poly2D { Outer = Poly2D.Circle(r.e, 0, rCam, 48, true), Holes = { MakeBore(false) } }, st.Disc1Z0, st.Disc1Z1);
+            if (inp.DualDisc)
+                AddPrism(pShaft, new Poly2D { Outer = Poly2D.Circle(-r.e, 0, rCam, 48, true), Holes = { MakeBore(false) } }, st.Disc2Z0, st.Disc2Z1);
+        }
+        return pShaft;
+    }
+
+    static SolidPart BuildOutputCarrierPart(DesignInput inp, DesignResult r, AxialStackup st, double explodeZ, int animGroup)
+    {
+        var pCarrier = new SolidPart
+        {
+            FileSlug = "07_output_carrier", DisplayName = "07 Cikis Tasiyici & Pimler",
+            Material = inp.ShaftSteel.Name,
+            DefaultR = 110, DefaultG = 185, DefaultB = 195, DefaultOpacity = 1.0,
+            ExplodeZ = explodeZ, AnimationGroup = animGroup
+        };
+        double zPin0 = st.OutputPinsZ0, zFlg0 = st.CarrierFlangeZ0, zFlg1 = st.CarrierFlangeZ1, zHub1 = st.OutputHubZ1;
+        double pinR = inp.OutputPinDia_mm * 0.5;
+        double hubR = Math.Min(r.CarrierFlangeR - 0.5, inp.OutputBearing.Bore * 0.5);
+        double centerPilotBoreR = Math.Max(4.0, Math.Min(hubR - 3.0, inp.InputShaftDia_mm * 0.5 + r.e + 1.5));
+
+        var flangeOut = Poly2D.Circle(0, 0, r.CarrierFlangeR, 72, true);
+        var hubOut = Poly2D.Circle(0, 0, hubR, 64, true);
+        var centerHole = Poly2D.Circle(0, 0, centerPilotBoreR, 36, false);
+
+        var outPinLoops = new List<List<Pt2>>();
+        int nOut = Math.Max(3, inp.OutputPinCount);
+        for (int m = 0; m < nOut; m++)
+        {
+            double g = 2.0 * Math.PI * m / nOut;
+            var pLoop = Poly2D.Circle(inp.OutputPitchRadius_mm * Math.Cos(g), inp.OutputPitchRadius_mm * Math.Sin(g), pinR, 28, true);
+            outPinLoops.Add(pLoop);
+            AddCapFace(pCarrier, new Poly2D { Outer = pLoop }, zPin0, false);
+            AddSideWall(pCarrier, pLoop, zPin0, zFlg0, true);
         }
 
+        var flgBot = new Poly2D { Outer = flangeOut, Holes = { centerHole } };
+        foreach (var pl in outPinLoops) flgBot.Holes.Add(Poly2D.EnsureWinding(new List<Pt2>(pl), false));
+        AddCapFace(pCarrier, flgBot, zFlg0, false);
+        AddSideWall(pCarrier, flangeOut, zFlg0, zFlg1, true);
+        AddCapFace(pCarrier, new Poly2D { Outer = flangeOut, Holes = { Poly2D.EnsureWinding(new List<Pt2>(hubOut), false) } }, zFlg1, true);
+        AddSideWall(pCarrier, hubOut, zFlg1, zHub1, true);
+        AddSideWall(pCarrier, centerHole, zFlg0, zHub1, false);
+
+        double mountBoltR = (centerPilotBoreR + hubR) * 0.5;
+        var mountHoles = new List<List<Pt2>>();
+        if (hubR - centerPilotBoreR >= 6.0 && zHub1 - zFlg1 > 2.5)
+        {
+            double zHoleBot = zFlg1 + 0.5;
+            for (int k = 0; k < 4; k++)
+            {
+                double a = 2.0 * Math.PI * k / 4.0 + Math.PI * 0.25;
+                var mh = Poly2D.Circle(mountBoltR * Math.Cos(a), mountBoltR * Math.Sin(a), 1.7, 16, false);
+                mountHoles.Add(mh);
+                AddSideWall(pCarrier, mh, zHoleBot, zHub1, false);
+                AddCapFace(pCarrier, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(mh), true) }, zHoleBot, true);
+            }
+        }
+        var hubTop = new Poly2D { Outer = hubOut, Holes = { centerHole } };
+        hubTop.Holes.AddRange(mountHoles);
+        AddCapFace(pCarrier, hubTop, zHub1, true);
+        return pCarrier;
+    }
+
+    static SolidPart BuildHousingCoverPart(DesignInput inp, DesignResult r, double outerR, double boltCircleR, AxialStackup st, double explodeZ)
+    {
+        int boreSegs = 64, pinSegs = 24, outerSegs = 96;
+        var pCover = new SolidPart
+        {
+            FileSlug = "08_housing_cover", DisplayName = "08 Ust Kapak (Rulman Yatagi)",
+            Material = inp.DiscSteel.Name,
+            DefaultR = 85, DefaultG = 110, DefaultB = 140, DefaultOpacity = 0.70,
+            AssembledOffset = new Pt3(0, 0, st.CoverZ0), ExplodeZ = explodeZ, AnimationGroup = 0
+        };
+        double hTotal = inp.CoverThickness_mm;
+        double hLip = st.CoverLipHeight;
+        double bearR = inp.OutputBearing.OD * 0.5 + 0.05;
+        double lipR = bearR - 1.5;
+        double sockDepth = Math.Min(st.RingPinsZ1 - st.HousingTopZ, hTotal * 0.45);
+        bool hasPinSockets = sockDepth > 0.3 && (r.Rw - r.rp - 0.3 > bearR + 0.3);
+
+        var outerCircle = Poly2D.Circle(0, 0, outerR, outerSegs, true);
+        var casingBolts = CasingBoltHoles(inp, boltCircleR, false);
+        var lipHole = Poly2D.Circle(0, 0, lipR, boreSegs, false);
+        var bearHole = Poly2D.Circle(0, 0, bearR, boreSegs, false);
+
+        AddSideWall(pCover, outerCircle, 0.0, hTotal, true);
+        foreach (var cb in casingBolts) AddSideWall(pCover, cb, 0.0, hTotal, false);
+
+        var botPoly = new Poly2D { Outer = outerCircle, Holes = { lipHole } };
+        botPoly.Holes.AddRange(casingBolts);
+        if (hasPinSockets)
+        {
+            for (int j = 0; j < r.Zp; j++)
+            {
+                double a = 2.0 * Math.PI * j / r.Zp;
+                var sock = Poly2D.Circle(r.Rw * Math.Cos(a), r.Rw * Math.Sin(a), r.rp + 0.05, pinSegs, false);
+                botPoly.Holes.Add(sock);
+                AddSideWall(pCover, sock, 0.0, sockDepth, false);
+                AddCapFace(pCover, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(sock), true) }, sockDepth, false);
+            }
+        }
+        AddCapFace(pCover, botPoly, 0.0, false);
+        AddSideWall(pCover, lipHole, 0.0, hLip, false);
+        AddCapFace(pCover, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(bearHole), true), Holes = { lipHole } }, hLip, true);
+        AddSideWall(pCover, bearHole, hLip, hTotal, false);
+        var topPoly = new Poly2D { Outer = outerCircle, Holes = { bearHole } };
+        topPoly.Holes.AddRange(casingBolts);
+        AddCapFace(pCover, topPoly, hTotal, true);
+        return pCover;
+    }
+
+    static SolidPart BuildInterstageHousingPart(DesignInput inp, DesignResult r, DesignResult r1, DesignResult r2, AxialStackup st1, AxialStackup st2)
+    {
+        double outerR = r.CommonHousingOuterR, boltCircleR = r.CommonBoltCircleR;
+        int boreSegs = 64, pinSegs = 24, outerSegs = 96;
+        double zAdapterH = st2.HousingTopZ - st2.BaseZ0;
+        double diaphragmH = st2.BaseZ1 - st2.BaseZ0;
+        double interBearR = r.InterstageBearing.OD * 0.5 + 0.05;
+
+        var pInt = new SolidPart
+        {
+            FileSlug = "10_interstage_housing", DisplayName = "10 Ara Kademe Govdesi",
+            Material = inp.DiscSteel.Name,
+            DefaultR = 63, DefaultG = 85, DefaultB = 112, DefaultOpacity = 0.80,
+            AssembledOffset = new Pt3(0, 0, st2.BaseZ0), ExplodeZ = 0.0, AnimationGroup = 0
+        };
+        var outerCircle = Poly2D.Circle(0, 0, outerR, outerSegs, true);
+        var casingBolts = CasingBoltHoles(inp, boltCircleR, false);
+        var bearHole = Poly2D.Circle(0, 0, interBearR, boreSegs, false);
+        var scalloped2 = ScallopedHousingCavity(r2, false);
+
+        AddSideWall(pInt, outerCircle, 0.0, zAdapterH, true);
+        foreach (var cb in casingBolts) AddSideWall(pInt, cb, 0.0, zAdapterH, false);
+        AddSideWall(pInt, bearHole, 0.0, diaphragmH, false);
+
+        double s1SockDepth = Math.Min(st1.RingPinsZ1 - st1.HousingTopZ, diaphragmH * 0.35);
+        bool hasS1Sock = s1SockDepth > 0.3 && (r1.Rw - r1.rp - 0.3 > interBearR + 0.3);
+        var botPoly = new Poly2D { Outer = outerCircle, Holes = { bearHole } };
+        botPoly.Holes.AddRange(casingBolts);
+        if (hasS1Sock)
+        {
+            for (int j = 0; j < r1.Zp; j++)
+            {
+                double a = 2.0 * Math.PI * j / r1.Zp;
+                var sock = Poly2D.Circle(r1.Rw * Math.Cos(a), r1.Rw * Math.Sin(a), r1.rp + 0.05, pinSegs, false);
+                botPoly.Holes.Add(sock);
+                AddSideWall(pInt, sock, 0.0, s1SockDepth, false);
+                AddCapFace(pInt, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(sock), true) }, s1SockDepth, false);
+            }
+        }
+        AddCapFace(pInt, botPoly, 0.0, false);
+
+        double s2SockDepth = Math.Min(st2.BaseZ1 - st2.RingPinsZ0, diaphragmH * 0.35);
+        double zS2SockBot = diaphragmH - s2SockDepth;
+        bool hasS2Sock = s2SockDepth > 0.3 && (r2.Rw - r2.rp - 0.4 > interBearR + 0.4);
+        var floor2Poly = new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(scalloped2), true), Holes = { bearHole } };
+        if (hasS2Sock)
+        {
+            for (int j = 0; j < r2.Zp; j++)
+            {
+                double a = 2.0 * Math.PI * j / r2.Zp;
+                var sock = Poly2D.Circle(r2.Rw * Math.Cos(a), r2.Rw * Math.Sin(a), r2.rp + 0.05, pinSegs, false);
+                floor2Poly.Holes.Add(sock);
+                AddSideWall(pInt, sock, zS2SockBot, diaphragmH, false);
+                AddCapFace(pInt, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(sock), true) }, zS2SockBot, true);
+            }
+        }
+        AddCapFace(pInt, floor2Poly, diaphragmH, true);
+        AddSideWall(pInt, scalloped2, diaphragmH, zAdapterH, false);
+        var topPoly = new Poly2D { Outer = outerCircle, Holes = { scalloped2 } };
+        topPoly.Holes.AddRange(casingBolts);
+        AddCapFace(pInt, topPoly, zAdapterH, true);
+        return pInt;
+    }
+
+    static SolidPart BuildInterstageShaftPart(DesignInput inp, DesignInput inp2, DesignResult r, DesignResult r1, DesignResult r2, AxialStackup st1, AxialStackup st2)
+    {
+        var pIS = new SolidPart
+        {
+            FileSlug = "11_interstage_shaft", DisplayName = "11 Ara Kademe Tasiyici + Kam Mili",
+            Material = inp.ShaftSteel.Name,
+            DefaultR = 209, DefaultG = 123, DefaultB = 96, DefaultOpacity = 1.0,
+            ExplodeZ = 4.0, AnimationGroup = 5
+        };
+        double zPin0 = st1.OutputPinsZ0, zFlg0 = st1.CarrierFlangeZ0, zFlg1 = st1.CarrierFlangeZ1;
+        double zCol0 = st2.EccentricCollarZ0, zC1_0 = st2.Disc1Z0, zC1_1 = st2.Disc1Z1;
+        double zC2_0 = inp2.DualDisc ? st2.Disc2Z0 : st2.Disc1Z1;
+        double zC2_1 = inp2.DualDisc ? st2.Disc2Z1 : st2.Disc1Z1;
+        double zTop = st2.EccentricPilotZ1;
+
+        double pinR1 = inp.OutputPinDia_mm * 0.5;
+        double rFlange = r1.CarrierFlangeR;
+        double rJournal = Math.Min(rFlange - 1.0, r.InterstageBearing.Bore * 0.5);
+        double rCam2 = inp2.CenterBearing.Bore * 0.5;
+        double rCollar2 = Math.Max(rJournal + 1.0, rCam2 + r2.e + 1.2);
+        double rNeck2 = Math.Max(3.0, rCam2 - r2.e - 0.15);
+        double rPilotBore = Math.Max(3.5, Math.Min(rJournal - 3.0, inp.InputShaftDia_mm * 0.5 + r1.e + 1.2));
+
+        var flangeOut = Poly2D.Circle(0, 0, rFlange, 72, true);
+        var journalOut = Poly2D.Circle(0, 0, rJournal, 64, true);
+        var centerBore = Poly2D.Circle(0, 0, rPilotBore, 36, false);
+        var collar2Out = Poly2D.Circle(0, 0, rCollar2, 64, true);
+        var cam1Out = Poly2D.Circle(r2.e, 0, rCam2, 48, true);
+        var neckOut = Poly2D.Circle(0, 0, rNeck2, 48, true);
+
+        var outPinLoops = new List<List<Pt2>>();
+        int nOut1 = Math.Max(3, inp.OutputPinCount);
+        for (int m = 0; m < nOut1; m++)
+        {
+            double g = 2.0 * Math.PI * m / nOut1;
+            var pLoop = Poly2D.Circle(inp.OutputPitchRadius_mm * Math.Cos(g), inp.OutputPitchRadius_mm * Math.Sin(g), pinR1, 24, true);
+            outPinLoops.Add(pLoop);
+            AddCapFace(pIS, new Poly2D { Outer = pLoop }, zPin0, false);
+            AddSideWall(pIS, pLoop, zPin0, zFlg0, true);
+        }
+
+        var flgBot = new Poly2D { Outer = flangeOut, Holes = { centerBore } };
+        foreach (var pl in outPinLoops) flgBot.Holes.Add(Poly2D.EnsureWinding(new List<Pt2>(pl), false));
+        AddCapFace(pIS, flgBot, zFlg0, false);
+        AddSideWall(pIS, flangeOut, zFlg0, zFlg1, true);
+        AddCapFace(pIS, new Poly2D { Outer = flangeOut, Holes = { Poly2D.EnsureWinding(new List<Pt2>(journalOut), false) } }, zFlg1, true);
+        AddSideWall(pIS, centerBore, zFlg0, zCol0, false);
+        AddCapFace(pIS, new Poly2D { Outer = Poly2D.EnsureWinding(new List<Pt2>(centerBore), true) }, zCol0, false);
+
+        AddSideWall(pIS, journalOut, zFlg1, zCol0, true);
+        AddCapFace(pIS, new Poly2D { Outer = collar2Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(journalOut), false) } }, zCol0, false);
+        AddSideWall(pIS, collar2Out, zCol0, zC1_0, true);
+        AddCapFace(pIS, new Poly2D { Outer = collar2Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(cam1Out), false) } }, zC1_0, true);
+        AddSideWall(pIS, cam1Out, zC1_0, zC1_1, true);
+        AddCapFace(pIS, new Poly2D { Outer = cam1Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, zC1_1, true);
+
+        if (inp2.DualDisc)
+        {
+            AddSideWall(pIS, neckOut, zC1_1, zC2_0, true);
+            var cam2Out = Poly2D.Circle(-r2.e, 0, rCam2, 48, true);
+            AddCapFace(pIS, new Poly2D { Outer = cam2Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, zC2_0, false);
+            AddSideWall(pIS, cam2Out, zC2_0, zC2_1, true);
+            AddCapFace(pIS, new Poly2D { Outer = cam2Out, Holes = { Poly2D.EnsureWinding(new List<Pt2>(neckOut), false) } }, zC2_1, true);
+            AddSideWall(pIS, neckOut, zC2_1, zTop, true);
+        }
+        else
+        {
+            AddSideWall(pIS, neckOut, zC1_1, zTop, true);
+        }
+        AddCapFace(pIS, new Poly2D { Outer = neckOut }, zTop, true);
+        return pIS;
+    }
+
+    public static Assembly3D BuildAssembly(DesignInput inp, DesignResult r)
+    {
+        var asm = new Assembly3D { Input = inp, Result = r };
+        if (!r.IsTandem)
+        {
+            var st = r.Stackup;
+            asm.Parts.Add(BuildHousingBasePart(inp, r, r.HousingOuterR, r.HousingBoltCircleR, -28.0));
+            asm.Parts.Add(BuildRingPinsPart("02_ring_pins", "02 Sabit Kasa Pimleri", inp, r, st.RingPinsZ0, st.RingPinsZ1, -14.0));
+            asm.Parts.Add(BuildDiscPart("03_cycloidal_disc_1", "03 Sikloidal Disk 1", inp, r, false, inp.DiscWidth_mm, new Pt3(r.e, 0, st.Disc1Z0), -6.0, 2, 215, 165, 70));
+            if (inp.DualDisc)
+            {
+                asm.Parts.Add(BuildDiscPart("04_cycloidal_disc_2", "04 Sikloidal Disk 2 (180° Faz)", inp, r, true, inp.DiscWidth_mm, new Pt3(-r.e, 0, st.Disc2Z0), 8.0, 3, 110, 175, 135));
+                asm.Parts.Add(BuildSpacerPart("06_spacer_ring", "06 Ara Bilezik (Spacer)", r, inp.CenterBearing, inp.SpacerWidth_mm, st.SpacerZ0, 1.0));
+            }
+            asm.Parts.Add(BuildEccentricShaftPart(inp, r, -19.0));
+            asm.Parts.Add(BuildOutputCarrierPart(inp, r, st, 19.0, 4));
+            asm.Parts.Add(BuildHousingCoverPart(inp, r, r.HousingOuterR, r.HousingBoltCircleR, st, 34.0));
+
+            var pBearings = new SolidPart
+            {
+                FileSlug = "09_bearings", DisplayName = "09 Rulmanlar (Eksantrik & Cikis)",
+                Material = $"{inp.CenterBearing.Designation} + {inp.OutputBearing.Designation}",
+                DefaultR = 140, DefaultG = 145, DefaultB = 155, DefaultOpacity = 0.90,
+                ExplodeZ = 27.0, AnimationGroup = 0
+            };
+            AddPrism(pBearings, new Poly2D { Outer = Poly2D.Circle(r.e, 0, inp.CenterBearing.OD * 0.5, 48, true), Holes = { Poly2D.Circle(r.e, 0, inp.CenterBearing.Bore * 0.5, 48, false) } }, st.Disc1Z0, st.Disc1Z1);
+            if (inp.DualDisc)
+                AddPrism(pBearings, new Poly2D { Outer = Poly2D.Circle(-r.e, 0, inp.CenterBearing.OD * 0.5, 48, true), Holes = { Poly2D.Circle(-r.e, 0, inp.CenterBearing.Bore * 0.5, 48, false) } }, st.Disc2Z0, st.Disc2Z1);
+            double obZ0 = st.CoverZ0 + st.CoverLipHeight;
+            AddPrism(pBearings, new Poly2D { Outer = Poly2D.Circle(0, 0, inp.OutputBearing.OD * 0.5, 64, true), Holes = { Poly2D.Circle(0, 0, inp.OutputBearing.Bore * 0.5, 64, false) } }, obZ0, obZ0 + inp.OutputBearing.Width);
+            asm.Parts.Add(pBearings);
+            return asm;
+        }
+
+        // ---- TANDEM 2-STAGE ASSEMBLY ----
+        var r1 = r.Stage1!; var r2 = r.Stage2!;
+        var st1 = r1.Stackup; var st2 = r.Stage2Stackup!;
+        var inp2 = r.Stage2Input!;
+
+        asm.Parts.Add(BuildHousingBasePart(inp, r1, r.CommonHousingOuterR, r.CommonBoltCircleR, -45.0));
+        asm.Parts.Add(BuildRingPinsPart("02_ring_pins", "02 Kademe 1 Sabit Pimleri", inp, r1, st1.RingPinsZ0, st1.RingPinsZ1, -30.0));
+        asm.Parts.Add(BuildDiscPart("03_cycloidal_disc_1", "03 Kademe 1 Disk 1", inp, r1, false, inp.DiscWidth_mm, new Pt3(r1.e, 0, st1.Disc1Z0), -20.0, 2, 215, 165, 70));
+        if (inp.DualDisc)
+        {
+            asm.Parts.Add(BuildDiscPart("04_cycloidal_disc_2", "04 Kademe 1 Disk 2 (180°)", inp, r1, true, inp.DiscWidth_mm, new Pt3(-r1.e, 0, st1.Disc2Z0), -11.0, 3, 110, 175, 135));
+            asm.Parts.Add(BuildSpacerPart("06_spacer_ring", "06 Kademe 1 Ara Bilezik", r1, inp.CenterBearing, inp.SpacerWidth_mm, st1.SpacerZ0, -15.5));
+        }
+        asm.Parts.Add(BuildEccentricShaftPart(inp, r1, -36.0));
+        asm.Parts.Add(BuildInterstageHousingPart(inp, r, r1, r2, st1, st2));
+        asm.Parts.Add(BuildInterstageShaftPart(inp, inp2, r, r1, r2, st1, st2));
+        asm.Parts.Add(BuildRingPinsPart("12_stage2_ring_pins", "12 Kademe 2 Sabit Pimleri", inp2, r2, st2.RingPinsZ0, st2.RingPinsZ1, 14.0));
+        asm.Parts.Add(BuildDiscPart("13_stage2_disc_1", "13 Kademe 2 Disk 1", inp2, r2, false, inp2.DiscWidth_mm, new Pt3(r2.e, 0, st2.Disc1Z0), 20.0, 6, 234, 179, 8));
+        if (inp2.DualDisc)
+        {
+            asm.Parts.Add(BuildDiscPart("14_stage2_disc_2", "14 Kademe 2 Disk 2 (180°)", inp2, r2, true, inp2.DiscWidth_mm, new Pt3(-r2.e, 0, st2.Disc2Z0), 30.0, 7, 52, 211, 153));
+            asm.Parts.Add(BuildSpacerPart("15_stage2_spacer", "15 Kademe 2 Ara Bilezik", r2, inp2.CenterBearing, inp2.SpacerWidth_mm, st2.SpacerZ0, 25.0));
+        }
+        asm.Parts.Add(BuildOutputCarrierPart(inp2, r2, st2, 42.0, 8));
+        asm.Parts.Add(BuildHousingCoverPart(inp2, r2, r.CommonHousingOuterR, r.CommonBoltCircleR, st2, 56.0));
+
+        var pBearingsT = new SolidPart
+        {
+            FileSlug = "09_bearings", DisplayName = "09 Tum Rulmanlar (K1+Ara+K2+Cikis)",
+            Material = $"{inp.CenterBearing.Designation} + {r.InterstageBearing.Designation} + {inp2.CenterBearing.Designation} + {inp2.OutputBearing.Designation}",
+            DefaultR = 140, DefaultG = 145, DefaultB = 155, DefaultOpacity = 0.90,
+            ExplodeZ = 36.0, AnimationGroup = 0
+        };
+        AddPrism(pBearingsT, new Poly2D { Outer = Poly2D.Circle(r1.e, 0, inp.CenterBearing.OD * 0.5, 48, true), Holes = { Poly2D.Circle(r1.e, 0, inp.CenterBearing.Bore * 0.5, 48, false) } }, st1.Disc1Z0, st1.Disc1Z1);
+        if (inp.DualDisc)
+            AddPrism(pBearingsT, new Poly2D { Outer = Poly2D.Circle(-r1.e, 0, inp.CenterBearing.OD * 0.5, 48, true), Holes = { Poly2D.Circle(-r1.e, 0, inp.CenterBearing.Bore * 0.5, 48, false) } }, st1.Disc2Z0, st1.Disc2Z1);
+        double ibZ0 = st2.BaseZ0 + 0.5;
+        AddPrism(pBearingsT, new Poly2D { Outer = Poly2D.Circle(0, 0, r.InterstageBearing.OD * 0.5, 56, true), Holes = { Poly2D.Circle(0, 0, r.InterstageBearing.Bore * 0.5, 56, false) } }, ibZ0, ibZ0 + r.InterstageBearing.Width);
+        AddPrism(pBearingsT, new Poly2D { Outer = Poly2D.Circle(r2.e, 0, inp2.CenterBearing.OD * 0.5, 48, true), Holes = { Poly2D.Circle(r2.e, 0, inp2.CenterBearing.Bore * 0.5, 48, false) } }, st2.Disc1Z0, st2.Disc1Z1);
+        if (inp2.DualDisc)
+            AddPrism(pBearingsT, new Poly2D { Outer = Poly2D.Circle(-r2.e, 0, inp2.CenterBearing.OD * 0.5, 48, true), Holes = { Poly2D.Circle(-r2.e, 0, inp2.CenterBearing.Bore * 0.5, 48, false) } }, st2.Disc2Z0, st2.Disc2Z1);
+        double obZ0T = st2.CoverZ0 + st2.CoverLipHeight;
+        AddPrism(pBearingsT, new Poly2D { Outer = Poly2D.Circle(0, 0, inp2.OutputBearing.OD * 0.5, 64, true), Holes = { Poly2D.Circle(0, 0, inp2.OutputBearing.Bore * 0.5, 64, false) } }, obZ0T, obZ0T + inp2.OutputBearing.Width);
+        asm.Parts.Add(pBearingsT);
         return asm;
     }
 }

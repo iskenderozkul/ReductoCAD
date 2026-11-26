@@ -1,4 +1,4 @@
-import { CATALOG, PRESETS, computeDesign } from './engine.js';
+import { CATALOG, DISCLAIMER_TR, PRESETS, computeDesign } from './engine.js';
 import {
   buildAssembly,
   buildFullPackageEntries,
@@ -23,8 +23,16 @@ let currentInp = { ...PRESETS.nema17 };
 let currentCalc = null;
 let currentAsm = null;
 let viewer3d = null;
+
+// 2D Animation & View State
 let anim2dOn = false;
 let phi2d = 0;
+let speed2d = 1.0;
+let dir2d = 1;
+let zoom2d = 1.0;
+let pan2d = { x: 0, y: 0 };
+let dragging2d = false;
+let dragLast2d = { x: 0, y: 0 };
 
 function downloadBlob(filename, data, mime = 'application/octet-stream') {
   const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
@@ -65,7 +73,10 @@ function populateSelects() {
     mmSel.appendChild(opt);
   }
 
-  for (const id of ['rollerBearingName', 'centerBearingName', 'outputBearingName']) {
+  for (const id of [
+    'rollerBearingName', 'centerBearingName', 'outputBearingName',
+    'interstageBearingName', 'stage2CenterBearingName'
+  ]) {
     const sel = $(id);
     for (const b of CATALOG.ballBearings) {
       const opt = document.createElement('option');
@@ -112,6 +123,30 @@ function loadInputToForm(inp) {
   $('rollerBearingName').value = inp.rollerBearingName;
   $('centerBearingName').value = inp.centerBearingName;
   $('outputBearingName').value = inp.outputBearingName;
+
+  // Tandem Stage 2 fields
+  $('tandemMode').checked = !!inp.tandemMode;
+  $('stage2Pins').value = inp.stage2Pins ?? 16;
+  $('stage2ToothDiff').value = String(inp.stage2ToothDiff ?? 1);
+  $('stage2Rw').value = inp.stage2Rw ?? 48;
+  $('stage2Ecc').value = inp.stage2Ecc ?? 1.5;
+  $('stage2RingPinDia').value = inp.stage2RingPinDia ?? 8;
+  $('stage2DualDisc').checked = inp.stage2DualDisc !== false;
+  $('stage2DiscWidth').value = inp.stage2DiscWidth ?? 7;
+  $('stage2SpacerWidth').value = inp.stage2SpacerWidth ?? 2;
+  $('stage2OutPinCount').value = inp.stage2OutPinCount ?? 6;
+  $('stage2OutPinDia').value = inp.stage2OutPinDia ?? 10;
+  $('stage2OutPitchR').value = inp.stage2OutPitchR ?? 29;
+  $('interstageBearingName').value = inp.interstageBearingName || '6806-2RS';
+  $('stage2CenterBearingName').value = inp.stage2CenterBearingName || '6804-2RS';
+  toggleTandemFields();
+}
+
+function toggleTandemFields() {
+  const on = $('tandemMode').checked;
+  $('tandemFields').style.opacity = on ? '1' : '0.45';
+  $('tandemFields').style.pointerEvents = on ? 'auto' : 'none';
+  $('sel2dStageWrap').style.display = on ? 'inline-flex' : 'none';
 }
 
 function readFormToInput() {
@@ -153,6 +188,21 @@ function readFormToInput() {
   currentInp.rollerBearingName = $('rollerBearingName').value;
   currentInp.centerBearingName = $('centerBearingName').value;
   currentInp.outputBearingName = $('outputBearingName').value;
+
+  currentInp.tandemMode = $('tandemMode').checked;
+  currentInp.stage2Pins = Math.max(6, Math.round(num('stage2Pins', 16)));
+  currentInp.stage2ToothDiff = parseInt($('stage2ToothDiff').value, 10) || 1;
+  currentInp.stage2Rw = num('stage2Rw', 48);
+  currentInp.stage2Ecc = num('stage2Ecc', 1.5);
+  currentInp.stage2RingPinDia = num('stage2RingPinDia', 8);
+  currentInp.stage2DualDisc = $('stage2DualDisc').checked;
+  currentInp.stage2DiscWidth = num('stage2DiscWidth', 7);
+  currentInp.stage2SpacerWidth = num('stage2SpacerWidth', 2);
+  currentInp.stage2OutPinCount = Math.max(3, Math.round(num('stage2OutPinCount', 6)));
+  currentInp.stage2OutPinDia = num('stage2OutPinDia', 10);
+  currentInp.stage2OutPitchR = num('stage2OutPitchR', 29);
+  currentInp.interstageBearingName = $('interstageBearingName').value;
+  currentInp.stage2CenterBearingName = $('stage2CenterBearingName').value;
 }
 
 function recalculate() {
@@ -178,16 +228,15 @@ function renderOutputs() {
   const status = $('statusBox');
   status.className = 'status-box ' + (bad === 0 ? 'ok' : 'err');
   status.textContent = bad === 0
-    ? `ONAYLANDI — Tahvil ${r.stageRatio.toFixed(1)}:1 | Kasa Ø${(2 * r.housingOuterR).toFixed(1)} x ${r.totalHeight_mm.toFixed(1)} mm`
+    ? `ONAYLANDI — ${r.isTandem ? 'Tandem ' : ''}Tahvil ${r.totalRatio.toFixed(1)}:1 | Kasa Ø${(2 * r.housingOuterR).toFixed(1)} x ${r.totalHeight_mm.toFixed(1)} mm`
     : `${bad} KONTROL HATALI — Kontroller sekmesini inceleyin.`;
 
   $('kpiStrip').innerHTML =
-    `<span>Tahvil: <b>${r.stageRatio.toFixed(1)}:1</b></span>` +
+    `<span>${r.isTandem ? 'Tandem Tahvil' : 'Tahvil'}: <b>${r.totalRatio.toFixed(1)}:1</b></span>` +
+    `<span>Parca: <b>${currentAsm.parts.length}</b></span>` +
     `<span>K1: <b>${r.shorteningRatio_K1.toFixed(3)}</b></span>` +
-    `<span>Disk1/2 Boşluk: <b>${r.disc1MinPinClearance_mm.toFixed(3)}/${r.disc2MinPinClearance_mm.toFixed(3)} mm</b></span>` +
     `<span>Kasa: <b>Ø${(2 * r.housingOuterR).toFixed(1)}×${r.totalHeight_mm.toFixed(1)} mm</b></span>`;
 
-  // Parts drawer
   const drawer = $('partsList');
   drawer.innerHTML = '';
   for (const p of currentAsm.parts) {
@@ -211,9 +260,7 @@ function renderOutputs() {
     drawer.appendChild(item);
   }
 
-  // Checks table
-  const chkBody = $('checksBody');
-  chkBody.innerHTML = r.checks.map(c => `
+  $('checksBody').innerHTML = r.checks.map(c => `
     <tr>
       <td class="${c.ok ? 'badge-ok' : 'badge-err'}">${c.ok ? 'OK' : 'HATA'}</td>
       <td>${c.name}</td>
@@ -223,7 +270,6 @@ function renderOutputs() {
     </tr>
   `).join('');
 
-  // BOM table
   $('bomBody').innerHTML = r.bom.map(b => `
     <tr>
       <td>${b.itemNo}</td>
@@ -236,7 +282,6 @@ function renderOutputs() {
 
   $('reportBox').textContent = r.report;
 
-  // Individual quick downloads
   const dlGrid = $('dlGrid');
   dlGrid.innerHTML = '';
   const addDl = (label, fn) => {
@@ -247,14 +292,162 @@ function renderOutputs() {
   };
   addDl('00_full_assembly.stl', () => downloadBlob('00_full_assembly.stl', exportAssemblyStl(currentAsm)));
   addDl('00_full_assembly.step', () => downloadBlob('00_full_assembly.step', exportAssemblyStep(currentAsm), 'text/plain'));
-  addDl('00_assembly_2d.dxf', () => downloadBlob('00_assembly_2d.dxf', exportAssemblyDxf(currentInp, r), 'text/plain'));
-  addDl('03_cycloidal_disc_1.dxf', () => downloadBlob('03_cycloidal_disc_1.dxf', exportDiscDxf(currentInp, r, false), 'text/plain'));
-  if (currentInp.dualDisc) addDl('04_cycloidal_disc_2.dxf', () => downloadBlob('04_cycloidal_disc_2.dxf', exportDiscDxf(currentInp, r, true), 'text/plain'));
-  addDl('01_housing_base.dxf', () => downloadBlob('01_housing_base.dxf', exportHousingBaseDxf(currentInp, r), 'text/plain'));
-  addDl('08_housing_cover.dxf', () => downloadBlob('08_housing_cover.dxf', exportCoverDxf(currentInp, r), 'text/plain'));
-  addDl('07_output_carrier.dxf', () => downloadBlob('07_output_carrier.dxf', exportCarrierDxf(currentInp, r), 'text/plain'));
+  addDl('00_assembly_2d.dxf', () => downloadBlob('00_assembly_2d.dxf', exportAssemblyDxf(currentInp, r.isTandem ? r.stage2 : r), 'text/plain'));
+  addDl('03_cycloidal_disc_1.dxf', () => downloadBlob('03_cycloidal_disc_1.dxf', exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, false), 'text/plain'));
+  if (currentInp.dualDisc) addDl('04_cycloidal_disc_2.dxf', () => downloadBlob('04_cycloidal_disc_2.dxf', exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, true), 'text/plain'));
+  if (r.isTandem) {
+    addDl('13_stage2_disc_1.dxf', () => downloadBlob('13_stage2_disc_1.dxf', exportDiscDxf(r.inp2, r.stage2, false), 'text/plain'));
+    if (currentInp.stage2DualDisc) addDl('14_stage2_disc_2.dxf', () => downloadBlob('14_stage2_disc_2.dxf', exportDiscDxf(r.inp2, r.stage2, true), 'text/plain'));
+  }
+  addDl('01_housing_base.dxf', () => downloadBlob('01_housing_base.dxf', exportHousingBaseDxf(currentInp, r.isTandem ? r.stage1 : r), 'text/plain'));
+  addDl('08_housing_cover.dxf', () => downloadBlob('08_housing_cover.dxf', exportCoverDxf(currentInp, r.isTandem ? r.stage2 : r, r.commonHousingOuterR, r.commonBoltCircleR), 'text/plain'));
+  addDl('07_output_carrier.dxf', () => downloadBlob('07_output_carrier.dxf', exportCarrierDxf(r.isTandem ? r.inp2 : currentInp, r.isTandem ? r.stage2 : r), 'text/plain'));
   addDl('bom.csv', () => downloadBlob('bom.csv', exportBomCsv(r), 'text/csv'));
   addDl('report.txt', () => downloadBlob('report.txt', r.report, 'text/plain'));
+}
+
+function drawStage2D(ctx, stageInp, stageRes, centerX, centerY, sc, phiCam, labelPrefix) {
+  const tx = (x, y) => [centerX + x * sc, centerY - y * sc];
+  const outerR = currentCalc.result.commonHousingOuterR || stageRes.housingOuterR;
+
+  if ($('chk2dHousing').checked) {
+    ctx.strokeStyle = '#475569';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, outerR * sc, 0, 2 * Math.PI);
+    ctx.stroke();
+
+    const wallInR = Math.max(stageRes.tipRadius + stageRes.e + 0.5, stageRes.rw - 0.15 * stageRes.rp);
+    const scPts = scallopedRing2D(stageRes.rw, stageRes.rp + 0.25, stageRes.zp, wallInR, true);
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    scPts.forEach((p, idx) => {
+      const [px, py] = tx(p.x, p.y);
+      if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    });
+    ctx.closePath();
+    ctx.stroke();
+
+    for (let j = 0; j < stageRes.zp; j++) {
+      const a = (2 * Math.PI * j) / stageRes.zp;
+      const [px, py] = tx(stageRes.rw * Math.cos(a), stageRes.rw * Math.sin(a));
+      ctx.fillStyle = 'rgba(59, 130, 246, 0.28)';
+      ctx.strokeStyle = '#2563eb';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(px, py, stageRes.rp * sc, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  const rot = (-phiCam * stageRes.toothDiff) / stageRes.zc;
+  const cr = Math.cos(rot), sr = Math.sin(rot);
+  const camx = stageRes.e * Math.cos(phiCam), camy = stageRes.e * Math.sin(phiCam);
+
+  const drawDisc = (pxArr, pyArr, holes, dx, dy, fill, stroke, dashed) => {
+    ctx.save();
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.5;
+    if (dashed) ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    for (let i = 0; i < pxArr.length; i++) {
+      const [wx, wy] = tx(cr * pxArr[i] - sr * pyArr[i] + dx, sr * pxArr[i] + cr * pyArr[i] + dy);
+      if (i === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    const [bx, by] = tx(dx, dy);
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(bx, by, stageRes.boreRadius * sc, 0, 2 * Math.PI);
+    ctx.fill();
+    ctx.stroke();
+
+    for (const hl of holes) {
+      const [hx, hy] = tx(cr * hl.cx - sr * hl.cy + dx, sr * hl.cx + cr * hl.cy + dy);
+      ctx.beginPath();
+      ctx.arc(hx, hy, hl.r * sc, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  };
+
+  if ($('chk2dDisc2').checked && stageInp.dualDisc) {
+    drawDisc(stageRes.disc2ProfileX, stageRes.disc2ProfileY, stageRes.disc2Holes, -camx, -camy, 'rgba(34, 197, 94, 0.22)', '#15803d', true);
+  }
+  if ($('chk2dDisc1').checked) {
+    drawDisc(stageRes.profileX, stageRes.profileY, stageRes.disc1Holes, camx, camy, 'rgba(234, 179, 8, 0.28)', '#0f172a', false);
+  }
+  if ($('chk2dOutPins').checked) {
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.65)';
+    ctx.strokeStyle = '#991b1b';
+    ctx.lineWidth = 1.3;
+    for (let m = 0; m < stageInp.outputPinCount; m++) {
+      const a = (2 * Math.PI * m) / stageInp.outputPinCount + rot;
+      const [ox, oy] = tx(stageInp.outputPitchRadius_mm * Math.cos(a), stageInp.outputPitchRadius_mm * Math.sin(a));
+      ctx.beginPath();
+      ctx.arc(ox, oy, (stageInp.outputPinDia_mm * 0.5) * sc, 0, 2 * Math.PI);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  // Active Contact Force Vectors on loaded ring pins (approx forward half-circle relative to cam velocity)
+  if ($('chk2dForces').checked) {
+    const tangAng = phiCam + (dir2d >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+    const txDir = Math.cos(tangAng), tyDir = Math.sin(tangAng);
+    ctx.strokeStyle = '#dc2626';
+    ctx.fillStyle = '#dc2626';
+    ctx.lineWidth = 1.8;
+    for (let j = 0; j < stageRes.zp; j++) {
+      const a = (2 * Math.PI * j) / stageRes.zp;
+      const rx = Math.cos(a), ry = Math.sin(a);
+      // Pin compression alignment with eccentric velocity tangent
+      const load = rx * txDir + ry * tyDir;
+      if (load <= 0.12) continue;
+      const lenMm = (3.5 + 8.5 * load);
+      const px0 = stageRes.rw * rx, py0 = stageRes.rw * ry;
+      const px1 = px0 - rx * lenMm, py1 = py0 - ry * lenMm;
+      const [sx0, sy0] = tx(px0, py0);
+      const [sx1, sy1] = tx(px1, py1);
+      ctx.beginPath();
+      ctx.moveTo(sx0, sy0);
+      ctx.lineTo(sx1, sy1);
+      ctx.stroke();
+      const ang = Math.atan2(sy1 - sy0, sx1 - sx0);
+      ctx.beginPath();
+      ctx.moveTo(sx1, sy1);
+      ctx.lineTo(sx1 - 6 * Math.cos(ang - 0.4), sy1 - 6 * Math.sin(ang - 0.4));
+      ctx.lineTo(sx1 - 6 * Math.cos(ang + 0.4), sy1 - 6 * Math.sin(ang + 0.4));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Eccentric crank arm
+  const [dcx, dcy] = tx(camx, camy);
+  ctx.strokeStyle = '#ea580c';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(centerX, centerY);
+  ctx.lineTo(dcx, dcy);
+  ctx.stroke();
+  ctx.fillStyle = '#ea580c';
+  ctx.beginPath();
+  ctx.arc(dcx, dcy, 3.5, 0, 2 * Math.PI);
+  ctx.fill();
+
+  if (labelPrefix) {
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 12px Segoe UI, sans-serif';
+    ctx.fillText(labelPrefix, centerX - outerR * sc, centerY - outerR * sc - 8);
+  }
 }
 
 function draw2D() {
@@ -276,130 +469,54 @@ function draw2D() {
 
   const r = currentCalc.result;
   const inp = currentCalc.input;
-  const extent = r.housingOuterR + 4.0;
-  const sc = (Math.min(w, h) * 0.45) / extent;
-  const cx = w * 0.5, cy = h * 0.5;
-  const tx = (x, y) => [cx + x * sc, cy - y * sc];
+  const outerR = r.commonHousingOuterR || r.housingOuterR;
+  const extent = outerR + 6.0;
+  const mode = r.isTandem ? $('sel2dStage').value : 's1';
 
-  if ($('chk2dHousing').checked) {
-    ctx.strokeStyle = '#475569';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r.housingOuterR * sc, 0, 2 * Math.PI);
-    ctx.stroke();
+  const phi1 = phi2d;
+  const r1 = r.isTandem ? r.stage1 : r;
+  const rot1 = (-r1.toothDiff * phi1) / r1.zc;
 
-    // Scalloped wall
-    const wallInR = Math.max(r.tipRadius + r.e + 0.5, r.rw - 0.15 * r.rp);
-    const scPts = scallopedRing2D(r.rw, r.rp + 0.25, r.zp, wallInR, true);
-    ctx.strokeStyle = '#64748b';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    scPts.forEach((p, idx) => {
-      const [px, py] = tx(p.x, p.y);
-      if (idx === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
-    });
-    ctx.closePath();
-    ctx.stroke();
-
-    // Ring pins
-    for (let j = 0; j < r.zp; j++) {
-      const a = (2 * Math.PI * j) / r.zp;
-      const [px, py] = tx(r.rw * Math.cos(a), r.rw * Math.sin(a));
-      ctx.fillStyle = 'rgba(59, 130, 246, 0.28)';
-      ctx.strokeStyle = '#2563eb';
-      ctx.lineWidth = 1.3;
-      ctx.beginPath();
-      ctx.arc(px, py, r.rp * sc, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    }
+  if (r.isTandem && mode === 'both') {
+    const sc = (Math.min(w * 0.48, h) * 0.42 / extent) * zoom2d;
+    const gap = Math.max(outerR * sc * 2.15, w * 0.46);
+    const cy = h * 0.5 + pan2d.y;
+    drawStage2D(ctx, inp, r1, w * 0.5 - gap * 0.5 + pan2d.x, cy, sc, phi1, `KADEME 1 (i1=${r1.stageRatio}:1)`);
+    drawStage2D(ctx, r.inp2, r.stage2, w * 0.5 + gap * 0.5 + pan2d.x, cy, sc, rot1, `KADEME 2 (i2=${r.stage2.stageRatio}:1)`);
+  } else if (r.isTandem && mode === 's2') {
+    const sc = (Math.min(w, h) * 0.44 / extent) * zoom2d;
+    drawStage2D(ctx, r.inp2, r.stage2, w * 0.5 + pan2d.x, h * 0.5 + pan2d.y, sc, rot1, `KADEME 2 (i2=${r.stage2.stageRatio}:1)`);
+  } else {
+    const sc = (Math.min(w, h) * 0.44 / extent) * zoom2d;
+    drawStage2D(ctx, inp, r1, w * 0.5 + pan2d.x, h * 0.5 + pan2d.y, sc, phi1, r.isTandem ? `KADEME 1 (i1=${r1.stageRatio}:1)` : '');
   }
 
-  const rot = (-phi2d * r.toothDiff) / r.zc;
-  const cr = Math.cos(rot), sr = Math.sin(rot);
-  const camx = r.e * Math.cos(phi2d), camy = r.e * Math.sin(phi2d);
+  // Disclaimer watermark
+  ctx.fillStyle = 'rgba(180, 83, 9, 0.72)';
+  ctx.font = '11px Segoe UI, sans-serif';
+  ctx.fillText('UYARI: Egitim ve on tasarim amaclidir; uretim/kullanim sorumlulugu kabul edilmez.', 12, 18);
 
-  const drawDisc = (pxArr, pyArr, holes, dx, dy, fill, stroke, dashed) => {
-    ctx.save();
-    ctx.fillStyle = fill;
-    ctx.strokeStyle = stroke;
-    ctx.lineWidth = 1.6;
-    if (dashed) ctx.setLineDash([6, 4]);
-    ctx.beginPath();
-    for (let i = 0; i < pxArr.length; i++) {
-      const [wx, wy] = tx(cr * pxArr[i] - sr * pyArr[i] + dx, sr * pxArr[i] + cr * pyArr[i] + dy);
-      if (i === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
-    }
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  const deg = (((phi1 * 180) / Math.PI) % 1080 + 1080) % 1080;
+  const scrub = $('rngPhi2d');
+  if (scrub && document.activeElement !== scrub) scrub.value = Math.round(deg);
+  $('lblPhi2d').textContent = `${Math.round(deg)}°`;
 
-    // Center bore & output holes
-    const [bx, by] = tx(dx, dy);
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(bx, by, r.boreRadius * sc, 0, 2 * Math.PI);
-    ctx.fill();
-    ctx.stroke();
-
-    for (const hl of holes) {
-      const [hx, hy] = tx(cr * hl.cx - sr * hl.cy + dx, sr * hl.cx + cr * hl.cy + dy);
-      ctx.beginPath();
-      ctx.arc(hx, hy, hl.r * sc, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.restore();
-  };
-
-  if ($('chk2dDisc2').checked && inp.dualDisc) {
-    drawDisc(r.disc2ProfileX, r.disc2ProfileY, r.disc2Holes, -camx, -camy, 'rgba(34, 197, 94, 0.22)', '#15803d', true);
-  }
-  if ($('chk2dDisc1').checked) {
-    drawDisc(r.profileX, r.profileY, r.disc1Holes, camx, camy, 'rgba(234, 179, 8, 0.28)', '#0f172a', false);
-  }
-  if ($('chk2dOutPins').checked) {
-    ctx.fillStyle = 'rgba(220, 38, 38, 0.65)';
-    ctx.strokeStyle = '#991b1b';
-    ctx.lineWidth = 1.4;
-    for (let m = 0; m < inp.outputPinCount; m++) {
-      const a = (2 * Math.PI * m) / inp.outputPinCount + rot;
-      const [ox, oy] = tx(inp.outputPitchRadius_mm * Math.cos(a), inp.outputPitchRadius_mm * Math.sin(a));
-      ctx.beginPath();
-      ctx.arc(ox, oy, (inp.outputPinDia_mm * 0.5) * sc, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-
-  // Eccentric crank arm
-  const [dcx, dcy] = tx(camx, camy);
-  ctx.strokeStyle = '#ea580c';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(dcx, dcy);
-  ctx.stroke();
-  ctx.fillStyle = '#ea580c';
-  ctx.beginPath();
-  ctx.arc(dcx, dcy, 3.5, 0, 2 * Math.PI);
-  ctx.fill();
-
+  const theta1Deg = (rot1 * 180) / Math.PI;
+  const thetaOutDeg = r.isTandem ? ((-r.stage2.toothDiff * rot1) / r.stage2.zc * 180) / Math.PI : theta1Deg;
   $('hud2d').textContent =
-    `Zp=${r.zp} | Zc=${r.zc} | k=${r.toothDiff} | i=${r.stageRatio.toFixed(1)}:1 | Rw=${r.rw}mm | e=${r.e}mm | D_delik=${r.outputHoleDia_mm.toFixed(2)}mm | phi=${(phi2d % (2 * Math.PI)).toFixed(2)} rad`;
+    `phi=${deg.toFixed(0)}° | theta1=${theta1Deg.toFixed(2)}° | theta_out=${thetaOutDeg.toFixed(2)}° | ` +
+    `Tahvil=${r.totalRatio.toFixed(1)}:1 | Zoom=${zoom2d.toFixed(2)}x`;
 }
 
 function tick2d() {
   if (anim2dOn) {
-    phi2d += 0.045;
-    if (phi2d > 1e5) phi2d = 0;
+    phi2d += 0.04 * speed2d * dir2d;
     draw2D();
   }
   requestAnimationFrame(tick2d);
 }
 
 function setupEvents() {
-  // Sidebar tabs
   document.querySelectorAll('.side-tabs button').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.side-tabs button').forEach(b => b.classList.remove('active'));
@@ -409,7 +526,6 @@ function setupEvents() {
     });
   });
 
-  // Main view tabs
   document.querySelectorAll('.view-tabs button.vtab').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.view-tabs button.vtab').forEach(b => b.classList.remove('active'));
@@ -425,6 +541,8 @@ function setupEvents() {
     const p = PRESETS[e.target.value];
     if (p) { loadInputToForm(p); recalculate(); }
   });
+
+  $('tandemMode').addEventListener('change', () => { toggleTandemFields(); recalculate(); });
 
   $('motorMountName').addEventListener('change', e => {
     const mm = CATALOG.findMotorMount(e.target.value);
@@ -442,9 +560,16 @@ function setupEvents() {
   $('btnAutoOut').addEventListener('click', () => {
     readFormToInput();
     currentInp.autoOutputLayout = true;
-    const tmp = computeDesign(currentInp);
+    const tmp = computeDesign({ ...currentInp, tandemMode: false });
     currentInp.autoOutputLayout = false;
     $('outputPitchRadius_mm').value = tmp.input.outputPitchRadius_mm;
+    recalculate();
+  });
+  $('btnSuggestRw2').addEventListener('click', () => {
+    const zp = parseFloat($('stage2Pins').value) || 16;
+    const e = parseFloat($('stage2Ecc').value) || 1.5;
+    const k = parseInt($('stage2ToothDiff').value, 10) || 1;
+    $('stage2Rw').value = Math.round(((e * zp) / (k * 0.70)) * 10) / 10;
     recalculate();
   });
 
@@ -452,15 +577,30 @@ function setupEvents() {
     if (!currentAsm) recalculate();
     const entries = buildFullPackageEntries(currentAsm);
     const zipBytes = buildZip(entries);
-    const slug = `cycloreducto_Zp${currentCalc.result.zp}_e${currentCalc.result.e}_Rw${currentCalc.result.rw}`;
+    const r = currentCalc.result;
+    const slug = r.isTandem
+      ? `cycloreducto_tandem_${r.totalRatio.toFixed(0)}to1`
+      : `cycloreducto_Zp${r.zp}_e${r.e}_Rw${r.rw}`;
     downloadBlob(`${slug}.zip`, zipBytes, 'application/zip');
   });
 
-  // 3D toolbar
+  // 3D Toolbar
   $('rngExplode').addEventListener('input', e => {
     $('lblExplode').textContent = `${e.target.value}%`;
     viewer3d?.setExplode(Number(e.target.value));
   });
+  $('rngSpeed3d').addEventListener('input', e => {
+    const v = Number(e.target.value);
+    $('lblSpeed3d').textContent = `${v.toFixed(1)}x`;
+    viewer3d?.setSpeed(v);
+  });
+  $('btn3dDir').addEventListener('click', e => {
+    const cur = e.target.dataset.dir === '-1' ? 1 : -1;
+    e.target.dataset.dir = String(cur);
+    e.target.textContent = cur > 0 ? 'Yon: CCW' : 'Yon: CW';
+    viewer3d?.setDirection(cur);
+  });
+  $('btn3dReset').addEventListener('click', () => viewer3d?.resetPhi());
   $('btn3dXray').addEventListener('click', e => {
     e.target.classList.toggle('active');
     viewer3d?.setHousingXray(e.target.classList.contains('active'));
@@ -482,16 +622,62 @@ function setupEvents() {
     a.click();
   });
 
-  // 2D toolbar
+  // 2D Animation Control Module
   $('btn2dAnim').addEventListener('click', e => {
     anim2dOn = !anim2dOn;
     e.target.classList.toggle('active', anim2dOn);
-    e.target.textContent = anim2dOn ? '■ Durdur' : '▶ 2B Animasyon';
+    e.target.textContent = anim2dOn ? '⏸ Duraklat' : '▶ Oynat';
   });
-  for (const id of ['chk2dHousing', 'chk2dDisc1', 'chk2dDisc2', 'chk2dOutPins']) {
+  $('btn2dStepBack').addEventListener('click', () => { anim2dOn = false; $('btn2dAnim').classList.remove('active'); $('btn2dAnim').textContent = '▶ Oynat'; phi2d -= (5 * Math.PI) / 180; draw2D(); });
+  $('btn2dStepFwd').addEventListener('click', () => { anim2dOn = false; $('btn2dAnim').classList.remove('active'); $('btn2dAnim').textContent = '▶ Oynat'; phi2d += (5 * Math.PI) / 180; draw2D(); });
+  $('btn2dReset').addEventListener('click', () => { phi2d = 0; draw2D(); });
+  $('rngSpeed2d').addEventListener('input', e => {
+    speed2d = Number(e.target.value);
+    $('lblSpeed2d').textContent = `${speed2d.toFixed(1)}x`;
+  });
+  $('btn2dDir').addEventListener('click', e => {
+    dir2d = -dir2d;
+    e.target.textContent = dir2d > 0 ? 'Yon: CCW' : 'Yon: CW';
+  });
+  $('rngPhi2d').addEventListener('input', e => {
+    anim2dOn = false;
+    $('btn2dAnim').classList.remove('active');
+    $('btn2dAnim').textContent = '▶ Oynat';
+    phi2d = (Number(e.target.value) * Math.PI) / 180;
+    draw2D();
+  });
+  $('btn2dFit').addEventListener('click', () => { zoom2d = 1.0; pan2d = { x: 0, y: 0 }; draw2D(); });
+  $('sel2dStage').addEventListener('change', draw2D);
+
+  for (const id of ['chk2dHousing', 'chk2dDisc1', 'chk2dDisc2', 'chk2dOutPins', 'chk2dForces']) {
     $(id).addEventListener('change', draw2D);
   }
+
+  // 2D Zoom & Pan
+  const c2d = $('canvas2d');
+  c2d.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoom2d = Math.min(8.0, Math.max(0.35, zoom2d * (e.deltaY < 0 ? 1.12 : 0.89)));
+    draw2D();
+  }, { passive: false });
+  c2d.addEventListener('mousedown', e => { dragging2d = true; dragLast2d = { x: e.clientX, y: e.clientY }; });
+  window.addEventListener('mouseup', () => { dragging2d = false; });
+  window.addEventListener('mousemove', e => {
+    if (!dragging2d) return;
+    pan2d.x += e.clientX - dragLast2d.x;
+    pan2d.y += e.clientY - dragLast2d.y;
+    dragLast2d = { x: e.clientX, y: e.clientY };
+    draw2D();
+  });
   window.addEventListener('resize', draw2D);
+
+  // Disclaimer modal
+  $('disclaimerText').textContent = DISCLAIMER_TR;
+  $('btnShowDisclaimer').addEventListener('click', () => $('disclaimerModal').classList.add('open'));
+  $('btnCloseDisclaimer').addEventListener('click', () => $('disclaimerModal').classList.remove('open'));
+  $('disclaimerModal').addEventListener('click', e => {
+    if (e.target === $('disclaimerModal')) $('disclaimerModal').classList.remove('open');
+  });
 }
 
 function init() {

@@ -1,7 +1,20 @@
+#nullable enable
 using System;
 using System.Collections.Generic;
 
 namespace CycloReducto;
+
+public static class LegalNotice
+{
+    public const string ShortTr =
+        "SORUMLULUK REDDI: Bu yazilim/simulasyon ve uretilen CAD/muhendislik ciktilari yalnizca egitim ve on tasarim amaclidir; uretim, kullanim veya dogabilecek hicbir hasar/kayiptan sorumluluk kabul edilmez.";
+
+    public const string FullTr =
+        "YASAL UYARI VE SORUMLULUK REDDI (DISCLAIMER)\n" +
+        "1. Bu yazilim, simulasyon, hesaplamalar, 2B/3B goruntuler ve disa aktarilan tum CAD dosyalari (STL, STEP, DXF, BOM, rapor) yalnizca egitim, arastirma ve on tasarim amacli saglanmaktadir.\n" +
+        "2. Uretilen geometriler ve mukavemet/rulman omru tahminleri analitik yaklasimlara dayanir; gercek uretim toleranslari, isil islem, yaglama, montaj hatalari, dinamik darbe yukleri ve malzeme kusurlarini kapsamaz.\n" +
+        "3. Bu yazilimin veya ciktilarinin kullanilmasi sonucu olusabilecek mekanik ariza, is kazasi, maddi zarar veya veri kaybindan yazar ve katki saglayanlar hicbir sekilde sorumlu tutulamaz. Tum sorumluluk kullaniciya aittir.";
+}
 
 public class DesignInput
 {
@@ -50,6 +63,22 @@ public class DesignInput
     public Bearing CenterBearing = Catalog.Find("6802-2RS"); // 15x24x5
     public Bearing OutputBearing = Catalog.Find("6807-2RS"); // 35x47x7
     public int ProfileSegments = 720;
+
+    // Two-stage (Tandem) mode parameters
+    public bool TandemMode = false;
+    public int Stage2Pins = 16;
+    public int Stage2ToothDiff = 1;
+    public double Stage2Rw = 48.0;
+    public double Stage2Ecc = 1.5;
+    public double Stage2RingPinDia = 8.0;
+    public bool Stage2DualDisc = true;
+    public double Stage2DiscWidth = 7.0;
+    public double Stage2SpacerWidth = 2.0;
+    public int Stage2OutPinCount = 6;
+    public double Stage2OutPinDia = 10.0;
+    public double Stage2OutPitchR = 29.0;
+    public Bearing Stage2CenterBearing = Catalog.Find("6804-2RS");
+    public Bearing InterstageBearing = Catalog.Find("6806-2RS");
 
     public DesignInput Clone() => (DesignInput)MemberwiseClone();
 }
@@ -241,6 +270,57 @@ public static class Presets
         OutputBearing = Catalog.Find("6808-2RS"),
     };
 
+    public static DesignInput Tandem_165to1() => new()
+    {
+        PresetName = "Tandem 2-Kademe 165:1 (11x15)",
+        TandemMode = true,
+        TorqueOut_Nm = 45.0,
+        N1_rpm = 600.0,
+        LifeHours = 10000.0,
+        Safety = 1.5,
+        AppFactor = 1.5,
+        Pins = 12,
+        ToothDiff = 1,
+        RingPitchRadius_mm = 38.0,
+        Eccentricity_mm = 1.2,
+        UseBearingRollers = false,
+        RingPinDia_mm = 6.0,
+        ProfileClearance_mm = 0.05,
+        DualDisc = true,
+        DiscWidth_mm = 5.0,
+        SpacerWidth_mm = 1.5,
+        OutputPinCount = 6,
+        OutputPinDia_mm = 6.0,
+        OutputPitchRadius_mm = 23.0,
+        OutputHoleClearance_mm = 0.05,
+        MotorMount = Catalog.FindMotorMount("NEMA 17"),
+        InputShaftDia_mm = 5.0,
+        HousingWall_mm = 6.0,
+        BaseThickness_mm = 8.0,
+        CoverThickness_mm = 10.0,
+        HousingBoltCount = 8,
+        HousingBoltDia_mm = 4.5,
+        DiscSteel = Materials.Find("42CrMo4"),
+        ShaftSteel = Materials.Find("42CrMo4"),
+        AutoBearings = false,
+        RollerBearing = Catalog.Find("6802-2RS"),
+        CenterBearing = Catalog.Find("6802-2RS"),
+        OutputBearing = Catalog.Find("6809-2RS"),
+        Stage2Pins = 16,
+        Stage2ToothDiff = 1,
+        Stage2Rw = 48.0,
+        Stage2Ecc = 1.5,
+        Stage2RingPinDia = 8.0,
+        Stage2DualDisc = true,
+        Stage2DiscWidth = 7.0,
+        Stage2SpacerWidth = 2.0,
+        Stage2OutPinCount = 6,
+        Stage2OutPinDia = 10.0,
+        Stage2OutPitchR = 29.0,
+        Stage2CenterBearing = Catalog.Find("6804-2RS"),
+        InterstageBearing = Catalog.Find("6806-2RS"),
+    };
+
     public static DesignInput[] AllPresets() => new[]
     {
         Nema17_29to1(),
@@ -248,6 +328,7 @@ public static class Presets
         IndustrialBearing_11to1(),
         DualLobe_12to1(),
         OddPin_12to1(),
+        Tandem_165to1(),
     };
 }
 
@@ -339,4 +420,14 @@ public class DesignResult
     public List<BomItem> BomItems = new();
     public List<CheckResult> Checks = new();
     public string Report = "";
+
+    // Tandem (2-stage) fields
+    public bool IsTandem;
+    public double TotalRatio;
+    public double CommonHousingOuterR, CommonBoltCircleR;
+    public DesignResult? Stage1;
+    public DesignResult? Stage2;
+    public DesignInput? Stage2Input;
+    public AxialStackup? Stage2Stackup;
+    public Bearing InterstageBearing;
 }
