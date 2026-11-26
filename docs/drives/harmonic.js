@@ -338,7 +338,7 @@ export function buildHarmonicAssembly(inp, r) {
   addSideWall(pCam, camOuterProfile, r.toothZ0, r.flexZ1, true);
   addCapFace(pCam, { outer: camOuterProfile, holes: [boreLoop] }, r.flexZ1, true);
 
-  // 04 Flex Bearing Balls around elliptical track
+  // 04 Flex Bearing Balls around elliptical track (subParts orbit tangentially along rotating ellipse)
   const pBalls = {
     fileSlug: '04_wave_gen_bearing',
     displayName: '04 Wave Gen Esnek Rulman Bilyalari',
@@ -349,6 +349,7 @@ export function buildHarmonicAssembly(inp, r) {
     explodeZ: 18,
     animGroup: 3,
     animMeta: { type: 'wavegen_balls' },
+    subParts: [],
     faces: [],
     triangles: []
   };
@@ -356,9 +357,24 @@ export function buildHarmonicAssembly(inp, r) {
   const ballMidRx = r.camMajorR + 0.85, ballMidRy = r.camMinorR + 0.85;
   const ballR = Math.max(0.7, Math.min(1.4, (r.rWallIn - r.camMajorR) * 0.42));
   const zb0 = r.toothZ0 + 0.8, zb1 = r.flexZ1 - 0.8;
+  const protoBall = { faces: [], triangles: [] };
+  addPrism(protoBall, { outer: circle2D(0, 0, ballR, 14, true), holes: [] }, 0, zb1 - zb0);
   for (let bIdx = 0; bIdx < nBalls; bIdx++) {
     const a = (2.0 * Math.PI * bIdx) / nBalls;
-    addPrism(pBalls, { outer: circle2D(ballMidRx * Math.cos(a), ballMidRy * Math.sin(a), ballR, 14, true), holes: [] }, zb0, zb1);
+    const bx = ballMidRx * Math.cos(a), by = ballMidRy * Math.sin(a);
+    pBalls.subParts.push({
+      triangles: protoBall.triangles,
+      ballIndex: bIdx,
+      nBalls,
+      rx: ballMidRx,
+      ry: ballMidRy,
+      z0: zb0
+    });
+    const xf = pt => ({ x: pt.x + bx, y: pt.y + by, z: pt.z + zb0 });
+    for (const [ta, tb, tc] of protoBall.triangles) pBalls.triangles.push([xf(ta), xf(tb), xf(tc)]);
+    for (const f of protoBall.faces) {
+      pBalls.faces.push({ normal: f.normal, outer: f.outer.map(xf), holes: [] });
+    }
   }
 
   // 05 Motor Housing Base (single watertight stepped shell)

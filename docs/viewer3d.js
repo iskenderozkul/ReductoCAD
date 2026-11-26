@@ -915,8 +915,21 @@ export class Viewer3D {
           e.node.rotation.set(0, 0, this.phi);
           e.node.position.set(0, 0, ez);
         } else if (type === 'wavegen_balls') {
-          e.node.rotation.set(0, 0, 0.5 * this.phi);
-          e.node.position.set(0, 0, ez);
+          if (e.subNodes.length > 0) {
+            e.node.rotation.set(0, 0, 0);
+            e.node.position.set(0, 0, 0);
+            const cp = Math.cos(this.phi), sp = Math.sin(this.phi);
+            for (const sn of e.subNodes) {
+              const m = sn.meta;
+              const rel = (2.0 * Math.PI * m.ballIndex) / m.nBalls - 0.5 * this.phi;
+              const lx = m.rx * Math.cos(rel), ly = m.ry * Math.sin(rel);
+              sn.mesh.position.set(cp * lx - sp * ly, sp * lx + cp * ly, m.z0 + ez);
+              sn.mesh.rotation.set(0, 0, this.phi);
+            }
+          } else {
+            e.node.rotation.set(0, 0, 0.5 * this.phi);
+            e.node.position.set(0, 0, ez);
+          }
         } else if (type === 'flexspline') {
           e.node.rotation.set(0, 0, thetaOutH);
           e.node.position.set(0, 0, ez);

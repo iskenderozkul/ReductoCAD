@@ -453,7 +453,7 @@ body.theme-dark .view-tabs button.vtab.active { color: var(--accent); }
 }
 body.theme-dark .sel-pill { color: var(--accent); }
 
-.canvas-wrap { flex: 1; position: relative; min-height: 0; display: flex; }
+.canvas-wrap { flex: 1; position: relative; min-height: 280px; display: flex; }
 
 #viewer3dContainer {
   flex: 1;
@@ -686,8 +686,10 @@ pre.report-box {
 
 @media (max-width: 960px) {
   body { height: auto; overflow: auto; }
-  .workspace { flex-direction: column; }
-  .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
-  .view-stage { height: 660px; }
+  .workspace { flex-direction: column; flex: none; }
+  .sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); max-height: 420px; }
+  .main-area { flex: none; }
+  .view-stage { flex: none; height: 680px; min-height: 680px; }
+  .canvas-wrap { min-height: 460px; }
   .parts-drawer { display: none; }
 }
