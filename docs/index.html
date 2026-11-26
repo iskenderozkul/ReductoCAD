@@ -17,11 +17,12 @@
 <body>
   <header class="topbar">
     <div class="brand">CycloReducto 2.0 Web <span>Dr. İskender ÖZKUL</span></div>
-    <label for="cboPreset" style="color:#94a3b8;font-size:12px">Preset:</label>
+    <label for="cboPreset" class="preset-label">Preset:</label>
     <select id="cboPreset"></select>
     <button id="btnCalc" class="primary">HESAPLA &amp; DOGRULA</button>
     <button id="btnDownloadZip" class="success">TUM PAKETI INDIR (.ZIP: STL+STEP+DXF+BOM)</button>
     <div class="spacer"></div>
+    <button id="btnTheme" title="Acik / Koyu Tema">🌙 Koyu Tema</button>
     <a class="btn-link" href="https://github.com/iskenderozkul/cycloidal-drive" target="_blank" rel="noopener">GitHub Repo</a>
   </header>
 
@@ -91,7 +92,7 @@
 
         <div id="tabTandem" class="tab-pane">
           <div class="tandem-box">
-            <label class="check-row" style="margin:0;font-weight:700;color:#38bdf8">
+            <label class="check-row tandem-label">
               <input id="tandemMode" type="checkbox"> Tandem (2 Kademeli Reduktor) Aktif
             </label>
           </div>
@@ -131,22 +132,52 @@
       <div class="view-stage">
         <div id="view3d" class="view-pane active">
           <div class="toolbar">
-            <label class="inline">Patlatma: <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:105px"> <span id="lblExplode">0%</span></label>
-            <button id="btn3dAnim">▶ 3B Calistir</button>
-            <label class="inline">Hiz: <input id="rngSpeed3d" type="range" min="0.1" max="4" step="0.1" value="1" style="width:75px"> <span id="lblSpeed3d">1.0x</span></label>
-            <button id="btn3dDir" data-dir="1">Yon: CCW</button>
+            <button id="btn3dAnim" class="anim-btn">▶ 3B Oynat</button>
+            <button id="btn3dStepBack">◀ -5°</button>
+            <button id="btn3dStepFwd">+5° ▶</button>
             <button id="btn3dReset">⟲ 0°</button>
-            <button id="btn3dXray">Kasa Saydam</button>
+            <label class="inline">Hiz: <input id="rngSpeed3d" type="range" min="0.1" max="4" step="0.1" value="1" style="width:65px"> <span id="lblSpeed3d">1.0x</span></label>
+            <button id="btn3dDir" data-dir="1">Yon: CCW</button>
+            <label class="inline">φ: <input id="rngPhi3d" type="range" min="0" max="1080" step="1" value="0" style="width:95px"> <span id="lblPhi3d">0°</span></label>
+            <div class="tb-sep"></div>
+            <label class="inline">Patlatma: <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:85px"> <span id="lblExplode">0%</span></label>
+            <button id="btn3dFit">Sigdir</button>
             <button id="btn3dIso">Izometrik</button>
             <button id="btn3dTop">Ustten</button>
             <button id="btn3dFront">Onden</button>
-            <button id="btn3dPng">PNG Kaydet</button>
+            <button id="btn3dPng">PNG</button>
+          </div>
+          <div class="toolbar toolbar-sub">
+            <span id="lbl3dSelected" class="sel-pill">Secili: (Parca tiklayin)</span>
+            <button id="btn3dHideSel" disabled>Sakla / Goster</button>
+            <button id="btn3dIsolate" disabled>Izole Et</button>
+            <button id="btn3dShowAll">Tumunu Goster</button>
+            <button id="btn3dTransSel" disabled>Seffaf Yap</button>
+            <label class="inline">Opaklik:
+              <select id="sel3dOpacity" disabled>
+                <option value="1">100%</option>
+                <option value="0.75">75%</option>
+                <option value="0.5">50%</option>
+                <option value="0.25">25%</option>
+                <option value="0.12">12%</option>
+              </select>
+            </label>
+            <button id="btn3dXray">Kasa Seffaf</button>
+            <button id="btn3dSolidAll">Hepsi Kati</button>
+            <button id="btn3dEdges" class="active">Kenarlar</button>
+            <div class="tb-sep"></div>
+            <button id="btn3dMeasure">📏 Olcu Al</button>
+            <label class="inline"><input id="chk3dSnap" type="checkbox" checked> Kose Yakala</label>
+            <button id="btn3dClearMeas">Olcu Temizle</button>
           </div>
           <div class="canvas-wrap">
-            <div id="viewer3dContainer"></div>
+            <div id="viewer3dContainer">
+              <div id="measureLayer" class="measure-layer"></div>
+            </div>
+            <div id="hud3d" class="hud3d"></div>
             <div class="badge3d-warn">UYARI: Yalnizca egitim/on tasarim amaclidir; hicbir sorumluluk kabul edilmez.</div>
             <aside class="parts-drawer">
-              <h4>Parcalar &amp; Tekil Indirme</h4>
+              <h4 id="partsHeader">Parcalar &amp; Gorunurluk</h4>
               <div id="partsList"></div>
             </aside>
           </div>
@@ -154,7 +185,7 @@
 
         <div id="view2d" class="view-pane">
           <div class="toolbar">
-            <button id="btn2dAnim">▶ Oynat</button>
+            <button id="btn2dAnim" class="anim-btn">▶ Oynat</button>
             <button id="btn2dStepBack">◀ -5°</button>
             <button id="btn2dStepFwd">+5° ▶</button>
             <button id="btn2dReset">⟲ 0°</button>
@@ -170,7 +201,7 @@
             </label>
             <button id="btn2dFit">Sigdir</button>
           </div>
-          <div class="toolbar" style="background:#111a2e">
+          <div class="toolbar toolbar-sub">
             <label class="inline"><input id="chk2dHousing" type="checkbox" checked> Kasa &amp; Pimler</label>
             <label class="inline"><input id="chk2dDisc1" type="checkbox" checked> Disk 1</label>
             <label class="inline"><input id="chk2dDisc2" type="checkbox" checked> Disk 2 (180°)</label>

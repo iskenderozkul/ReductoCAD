@@ -23,6 +23,8 @@ let currentInp = { ...PRESETS.nema17 };
 let currentCalc = null;
 let currentAsm = null;
 let viewer3d = null;
+let isDarkTheme = false;
+let lastTelemetry = { phiDeg: 0, theta1Deg: 0, thetaOutDeg: 0, ratio: 29, isTandem: false };
 
 // 2D Animation & View State
 let anim2dOn = false;
@@ -44,6 +46,15 @@ function downloadBlob(filename, data, mime = 'application/octet-stream') {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function applyTheme(dark) {
+  isDarkTheme = !!dark;
+  document.body.classList.toggle('theme-dark', isDarkTheme);
+  const btn = $('btnTheme');
+  if (btn) btn.textContent = isDarkTheme ? '☀️ Acik Tema' : '🌙 Koyu Tema';
+  try { localStorage.setItem('cyclo_theme', isDarkTheme ? 'dark' : 'light'); } catch {}
+  viewer3d?.setTheme(isDarkTheme);
 }
 
 function populateSelects() {
@@ -205,6 +216,103 @@ function readFormToInput() {
   currentInp.stage2CenterBearingName = $('stage2CenterBearingName').value;
 }
 
+function update3dHud() {
+  const hud = $('hud3d');
+  if (!hud) return;
+  const t = lastTelemetry;
+  const sel = viewer3d?.getSelectedEntry();
+  const lastM = viewer3d?.getLastMeasurement();
+
+  const lines = [
+    `φ=${t.phiDeg.toFixed(1)}° | θ1=${t.theta1Deg.toFixed(2)}° | θ_out=${t.thetaOutDeg.toFixed(2)}° | Tahvil=${t.ratio.toFixed(1)}:1`
+  ];
+  if (sel) {
+    const b = sel.bboxSize;
+    lines.push(`Secili: ${sel.part.displayName} (${b.x.toFixed(1)}×${b.y.toFixed(1)}×${b.z.toFixed(1)} mm | %${Math.round(sel.currentOpacity * 100)})`);
+  } else {
+    lines.push('Sol tik: parca sec | Surukle: dondur | Tekerlek: yakinlastir');
+  }
+
+  if (viewer3d?.measuring) {
+    if (viewer3d.pendingPoint) {
+      lines.push('Olcu Modu: Ikinci noktaya tiklayin (ESC: iptal)');
+    } else {
+      lines.push(`Olcu Modu: Ilk noktaya tiklayin (Kose yakala: ${viewer3d.vertexSnap ? 'Acik' : 'Kapali'})`);
+    }
+  } else if (lastM) {
+    lines.push(`Olcu #${lastM.id}: ${lastM.dist.toFixed(2)} mm (ΔX=${lastM.dx.toFixed(2)}, ΔY=${lastM.dy.toFixed(2)}, ΔZ=${lastM.dz.toFixed(2)})`);
+  }
+
+  hud.textContent = lines.join('\n');
+  hud.style.whiteSpace = 'pre';
+}
+
+function sync3dUi() {
+  if (!viewer3d) return;
+  const states = viewer3d.getPartStates();
+  const sel = viewer3d.getSelectedEntry();
+
+  $('lbl3dSelected').textContent = sel ? `Secili: ${sel.part.displayName}` : 'Secili: (Parca tiklayin)';
+  $('btn3dHideSel').disabled = !sel;
+  $('btn3dIsolate').disabled = !sel;
+  $('btn3dTransSel').disabled = !sel;
+  $('sel3dOpacity').disabled = !sel;
+
+  if (sel) {
+    $('btn3dHideSel').textContent = sel.visible ? 'Sakla' : 'Goster';
+    $('btn3dHideSel').classList.toggle('active', !sel.visible);
+    const isGhost = sel.currentOpacity < 0.6;
+    $('btn3dTransSel').classList.toggle('active', isGhost);
+    $('btn3dTransSel').textContent = isGhost ? 'Kati Yap' : 'Seffaf Yap';
+
+    const opts = [1, 0.75, 0.5, 0.25, 0.12];
+    const closest = opts.reduce((a, b) => Math.abs(b - sel.currentOpacity) < Math.abs(a - sel.currentOpacity) ? b : a, 1);
+    $('sel3dOpacity').value = String(closest);
+  } else {
+    $('btn3dHideSel').textContent = 'Sakla / Goster';
+    $('btn3dHideSel').classList.remove('active');
+    $('btn3dTransSel').classList.remove('active');
+    $('btn3dTransSel').textContent = 'Seffaf Yap';
+  }
+
+  $('btn3dXray').classList.toggle('active', viewer3d.housingXray);
+  $('btn3dEdges').classList.toggle('active', viewer3d.showEdges);
+
+  const animBtn = $('btn3dAnim');
+  animBtn.classList.toggle('active', viewer3d.animating);
+  animBtn.textContent = viewer3d.animating ? '■ Durdur' : '▶ 3B Oynat';
+
+  const measBtn = $('btn3dMeasure');
+  measBtn.classList.toggle('measure-on', viewer3d.measuring);
+  measBtn.textContent = viewer3d.measuring ? '📏 Olcum Aktif (ESC)' : '📏 Olcu Al';
+
+  const visCount = states.filter(s => s.visible).length;
+  $('partsHeader').textContent = `Parcalar (${visCount}/${states.length})`;
+
+  const drawer = $('partsList');
+  for (const st of states) {
+    const row = drawer.querySelector(`.part-item[data-slug="${st.fileSlug}"]`);
+    if (!row) continue;
+    row.classList.toggle('selected', st.selected);
+    row.classList.toggle('hidden-part', !st.visible);
+    row.classList.toggle('ghost-part', st.opacity < 0.6);
+    const visBtn = row.querySelector('[data-vis-btn]');
+    if (visBtn) {
+      visBtn.textContent = st.visible ? '👁' : '🚫';
+      visBtn.classList.toggle('on', !st.visible);
+      visBtn.title = st.visible ? 'Parca gorunur (Saklamak icin tikla)' : 'Parca gizli (Gostermek icin tikla)';
+    }
+    const transBtn = row.querySelector('[data-trans-btn]');
+    if (transBtn) {
+      const ghost = st.opacity < 0.6;
+      transBtn.classList.toggle('on', ghost);
+      transBtn.title = ghost ? 'Kati yap (%100)' : 'Seffaf yap (%25)';
+    }
+  }
+
+  update3dHud();
+}
+
 function recalculate() {
   readFormToInput();
   currentCalc = computeDesign(currentInp);
@@ -242,23 +350,31 @@ function renderOutputs() {
   for (const p of currentAsm.parts) {
     const item = document.createElement('div');
     item.className = 'part-item';
+    item.dataset.slug = p.fileSlug;
     const hex = '#' + p.colorHex.toString(16).padStart(6, '0');
     item.innerHTML = `
       <div class="part-item-top">
-        <input type="checkbox" checked data-vis="${p.fileSlug}">
         <span class="part-swatch" style="background:${hex}"></span>
-        <span>${p.displayName}</span>
+        <span class="part-name" title="${p.displayName}">${p.displayName}</span>
       </div>
       <div class="part-actions">
+        <button data-vis-btn title="Sakla / Goster">👁</button>
+        <button data-trans-btn title="Seffaf Yap">◇</button>
         <button data-stl="${p.fileSlug}">STL</button>
         <button data-step="${p.fileSlug}">STEP</button>
       </div>
     `;
-    item.querySelector('[data-vis]').addEventListener('change', e => viewer3d?.setPartVisible(p.fileSlug, e.target.checked));
+    item.addEventListener('click', e => {
+      if (e.target.closest('button')) return;
+      viewer3d?.selectPart(p.fileSlug);
+    });
+    item.querySelector('[data-vis-btn]').addEventListener('click', () => viewer3d?.togglePartVisible(p.fileSlug));
+    item.querySelector('[data-trans-btn]').addEventListener('click', () => viewer3d?.togglePartTransparent(p.fileSlug));
     item.querySelector('[data-stl]').addEventListener('click', () => downloadBlob(`${p.fileSlug}.stl`, exportStlBinary(p.triangles, p.fileSlug)));
     item.querySelector('[data-step]').addEventListener('click', () => downloadBlob(`${p.fileSlug}.step`, exportPartStep(p), 'text/plain'));
     drawer.appendChild(item);
   }
+  sync3dUi();
 
   $('checksBody').innerHTML = r.checks.map(c => `
     <tr>
@@ -311,7 +427,7 @@ function drawStage2D(ctx, stageInp, stageRes, centerX, centerY, sc, phiCam, labe
   const outerR = currentCalc.result.commonHousingOuterR || stageRes.housingOuterR;
 
   if ($('chk2dHousing').checked) {
-    ctx.strokeStyle = '#475569';
+    ctx.strokeStyle = '#334155';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(centerX, centerY, outerR * sc, 0, 2 * Math.PI);
@@ -382,7 +498,7 @@ function drawStage2D(ctx, stageInp, stageRes, centerX, centerY, sc, phiCam, labe
     drawDisc(stageRes.disc2ProfileX, stageRes.disc2ProfileY, stageRes.disc2Holes, -camx, -camy, 'rgba(34, 197, 94, 0.22)', '#15803d', true);
   }
   if ($('chk2dDisc1').checked) {
-    drawDisc(stageRes.profileX, stageRes.profileY, stageRes.disc1Holes, camx, camy, 'rgba(234, 179, 8, 0.28)', '#0f172a', false);
+    drawDisc(stageRes.profileX, stageRes.profileY, stageRes.disc1Holes, camx, camy, 'rgba(234, 179, 8, 0.30)', '#0f172a', false);
   }
   if ($('chk2dOutPins').checked) {
     ctx.fillStyle = 'rgba(220, 38, 38, 0.65)';
@@ -398,7 +514,6 @@ function drawStage2D(ctx, stageInp, stageRes, centerX, centerY, sc, phiCam, labe
     }
   }
 
-  // Active Contact Force Vectors on loaded ring pins (approx forward half-circle relative to cam velocity)
   if ($('chk2dForces').checked) {
     const tangAng = phiCam + (dir2d >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
     const txDir = Math.cos(tangAng), tyDir = Math.sin(tangAng);
@@ -408,7 +523,6 @@ function drawStage2D(ctx, stageInp, stageRes, centerX, centerY, sc, phiCam, labe
     for (let j = 0; j < stageRes.zp; j++) {
       const a = (2 * Math.PI * j) / stageRes.zp;
       const rx = Math.cos(a), ry = Math.sin(a);
-      // Pin compression alignment with eccentric velocity tangent
       const load = rx * txDir + ry * tyDir;
       if (load <= 0.12) continue;
       const lenMm = (3.5 + 8.5 * load);
@@ -430,7 +544,6 @@ function drawStage2D(ctx, stageInp, stageRes, centerX, centerY, sc, phiCam, labe
     }
   }
 
-  // Eccentric crank arm
   const [dcx, dcy] = tx(camx, camy);
   ctx.strokeStyle = '#ea580c';
   ctx.lineWidth = 2.5;
@@ -467,6 +580,14 @@ function draw2D() {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
 
+  // Subtle light engineering grid
+  ctx.strokeStyle = '#f1f5f9';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let gx = 0; gx < w; gx += 25) { ctx.moveTo(gx, 0); ctx.lineTo(gx, h); }
+  for (let gy = 0; gy < h; gy += 25) { ctx.moveTo(0, gy); ctx.lineTo(w, gy); }
+  ctx.stroke();
+
   const r = currentCalc.result;
   const inp = currentCalc.input;
   const outerR = r.commonHousingOuterR || r.housingOuterR;
@@ -491,8 +612,7 @@ function draw2D() {
     drawStage2D(ctx, inp, r1, w * 0.5 + pan2d.x, h * 0.5 + pan2d.y, sc, phi1, r.isTandem ? `KADEME 1 (i1=${r1.stageRatio}:1)` : '');
   }
 
-  // Disclaimer watermark
-  ctx.fillStyle = 'rgba(180, 83, 9, 0.72)';
+  ctx.fillStyle = 'rgba(180, 83, 9, 0.78)';
   ctx.font = '11px Segoe UI, sans-serif';
   ctx.fillText('UYARI: Egitim ve on tasarim amaclidir; uretim/kullanim sorumlulugu kabul edilmez.', 12, 18);
 
@@ -517,6 +637,8 @@ function tick2d() {
 }
 
 function setupEvents() {
+  $('btnTheme').addEventListener('click', () => applyTheme(!isDarkTheme));
+
   document.querySelectorAll('.side-tabs button').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.side-tabs button').forEach(b => b.classList.remove('active'));
@@ -584,11 +706,11 @@ function setupEvents() {
     downloadBlob(`${slug}.zip`, zipBytes, 'application/zip');
   });
 
-  // 3D Toolbar
-  $('rngExplode').addEventListener('input', e => {
-    $('lblExplode').textContent = `${e.target.value}%`;
-    viewer3d?.setExplode(Number(e.target.value));
-  });
+  // 3D Animation & View Toolbar
+  $('btn3dAnim').addEventListener('click', () => viewer3d?.setAnimating(!viewer3d.animating));
+  $('btn3dStepBack').addEventListener('click', () => viewer3d?.stepPhi((-5 * Math.PI) / 180));
+  $('btn3dStepFwd').addEventListener('click', () => viewer3d?.stepPhi((5 * Math.PI) / 180));
+  $('btn3dReset').addEventListener('click', () => viewer3d?.resetPhi());
   $('rngSpeed3d').addEventListener('input', e => {
     const v = Number(e.target.value);
     $('lblSpeed3d').textContent = `${v.toFixed(1)}x`;
@@ -600,17 +722,16 @@ function setupEvents() {
     e.target.textContent = cur > 0 ? 'Yon: CCW' : 'Yon: CW';
     viewer3d?.setDirection(cur);
   });
-  $('btn3dReset').addEventListener('click', () => viewer3d?.resetPhi());
-  $('btn3dXray').addEventListener('click', e => {
-    e.target.classList.toggle('active');
-    viewer3d?.setHousingXray(e.target.classList.contains('active'));
+  $('rngPhi3d').addEventListener('input', e => {
+    if (!viewer3d) return;
+    viewer3d.setAnimating(false);
+    viewer3d.setPhi((Number(e.target.value) * Math.PI) / 180);
   });
-  $('btn3dAnim').addEventListener('click', e => {
-    e.target.classList.toggle('active');
-    const on = e.target.classList.contains('active');
-    e.target.textContent = on ? '■ Durdur' : '▶ 3B Calistir';
-    viewer3d?.setAnimating(on);
+  $('rngExplode').addEventListener('input', e => {
+    $('lblExplode').textContent = `${e.target.value}%`;
+    viewer3d?.setExplode(Number(e.target.value));
   });
+  $('btn3dFit').addEventListener('click', () => viewer3d?.setView('fit'));
   $('btn3dIso').addEventListener('click', () => viewer3d?.setView('iso'));
   $('btn3dTop').addEventListener('click', () => viewer3d?.setView('top'));
   $('btn3dFront').addEventListener('click', () => viewer3d?.setView('front'));
@@ -620,6 +741,42 @@ function setupEvents() {
     a.href = viewer3d.capturePng();
     a.download = 'cycloreducto_3d.png';
     a.click();
+  });
+
+  // 3D Part Visibility, Transparency, Edges & Measure Toolbar
+  $('btn3dHideSel').addEventListener('click', () => {
+    const s = viewer3d?.getSelectedEntry();
+    if (s) viewer3d.togglePartVisible(s.part.fileSlug);
+  });
+  $('btn3dIsolate').addEventListener('click', () => {
+    const s = viewer3d?.getSelectedEntry();
+    if (s) viewer3d.isolatePart(s.part.fileSlug);
+  });
+  $('btn3dShowAll').addEventListener('click', () => viewer3d?.showAllParts());
+  $('btn3dTransSel').addEventListener('click', () => {
+    const s = viewer3d?.getSelectedEntry();
+    if (s) viewer3d.togglePartTransparent(s.part.fileSlug);
+  });
+  $('sel3dOpacity').addEventListener('change', e => {
+    const s = viewer3d?.getSelectedEntry();
+    if (s) viewer3d.setPartOpacity(s.part.fileSlug, Number(e.target.value));
+  });
+  $('btn3dXray').addEventListener('click', () => viewer3d?.setHousingXray(!viewer3d.housingXray));
+  $('btn3dSolidAll').addEventListener('click', () => viewer3d?.resetAllOpacities());
+  $('btn3dEdges').addEventListener('click', () => viewer3d?.setShowEdges(!viewer3d.showEdges));
+  $('btn3dMeasure').addEventListener('click', () => viewer3d?.setMeasuring(!viewer3d.measuring));
+  $('chk3dSnap').addEventListener('change', e => viewer3d?.setVertexSnap(e.target.checked));
+  $('btn3dClearMeas').addEventListener('click', () => viewer3d?.clearMeasurements());
+
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && viewer3d?.measuring) {
+      if (viewer3d.pendingPoint) {
+        viewer3d.cancelPendingMeasure();
+        viewer3d.onMeasureChange?.();
+      } else {
+        viewer3d.setMeasuring(false);
+      }
+    }
   });
 
   // 2D Animation Control Module
@@ -684,11 +841,27 @@ function init() {
   populateSelects();
   loadInputToForm(PRESETS.nema17);
   setupEvents();
+
+  let savedDark = false;
+  try { savedDark = localStorage.getItem('cyclo_theme') === 'dark'; } catch {}
+  applyTheme(savedDark);
+
   try {
-    viewer3d = new Viewer3D($('viewer3dContainer'));
+    viewer3d = new Viewer3D($('viewer3dContainer'), $('measureLayer'));
+    viewer3d.setTheme(savedDark);
+    viewer3d.onStateChange = () => sync3dUi();
+    viewer3d.onMeasureChange = () => update3dHud();
+    viewer3d.onTelemetry = t => {
+      lastTelemetry = t;
+      const scrub = $('rngPhi3d');
+      if (scrub && document.activeElement !== scrub) scrub.value = Math.round(t.phiDeg);
+      $('lblPhi3d').textContent = `${Math.round(t.phiDeg)}°`;
+      update3dHud();
+    };
   } catch (err) {
-    $('viewer3dContainer').innerHTML = `<div style="padding:20px;color:#f87171">WebGL 3B Goruntuleyici baslatilamadi: ${err.message}. 2B Kesit ve tum STL/STEP/DXF indirmeleri aktif olarak calismaktadir.</div>`;
+    $('viewer3dContainer').innerHTML = `<div style="padding:20px;color:#dc2626">WebGL 3B Goruntuleyici baslatilamadi: ${err.message}. 2B Kesit ve tum STL/STEP/DXF indirmeleri aktif olarak calismaktadir.</div>`;
   }
+
   recalculate();
   requestAnimationFrame(tick2d);
 }

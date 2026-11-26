@@ -82,10 +82,12 @@ Sol taraftaki **5 sekmeden** tüm parametreleri ayarlayın:
 - **Katmanlar & Kuvvetler:** Kasa & Pimler, Disk 1, Disk 2, Çıkış Pimleri ve aktif sıkışan pimler üzerindeki **Temas Kuvvet Vektörleri** katmanlarını açıp kapatabilirsiniz.
 - **Tandem Görünümü:** Tandem modunda `Yan Yana (1+2)`, `Kademe 1` veya `Kademe 2` arasında anlık geçiş yapabilirsiniz (ayrıca fare tekerleği ile yakınlaştırma ve sürükleyerek kaydırma desteklidir).
 
-### 3. 3B Tam Montaj, Patlatma ve Canlı 3B Animasyon
+### 3. 3B Tam Montaj, Canlı Animasyon, Parça Kontrolü ve Ölçü Alma
+- **Açık / Koyu Mühendislik Teması:** Varsayılan yüksek kontrastlı **Açık Mühendislik CAD Teması**, stüdyo aydınlatması ve net **CAD Kenar Çizgileri (`Kenarlar`)** ile tüm loblar, pimler ve kasa detayları kolayca görülür (üst çubuktan `Koyu Tema / Açık Tema` geçişi yapılabilir).
+- **Canlı 3B Animasyon (`▶ 3B Oynat`):** Giriş mili, Kademe 1 diskleri, ara kademe mili, Kademe 2 diskleri ve nihai çıkış taşıyıcıyı gerçek kinematik oranlarıyla canlı çalıştırın; `-5° / +5°` tek adım, `⟲ 0°`, `0.1x–4.0x` hız, `CCW/CW` yön ve `0°–1080°` açı kaydırıcısını kullanın (animasyon başlatıldığında kasa kapalıysa iç mekanizmayı göstermek için kasa otomatik şeffaflaşır).
+- **Parça Sakla / İzole Et / Şeffaf Yap:** 3B sahneden veya sağdaki parça listesinden seçtiğiniz parçayı **`Sakla / Göster`**, **`İzole Et`**, **`Şeffaf Yap` (`100%–12%` opaklık)** veya **`Kasa Şeffaf`** kontrolleriyle inceleyin.
+- **3B Ölçü Alma (`📏 Ölçü Al`):** Köşe yakalama (`Kose Yakala`) desteğiyle 3B model üzerinde seçtiğiniz iki nokta arasındaki gerçek mesafeyi (`mm`) ve `ΔX / ΔY / ΔZ` bileşenlerini ekranda etiketli olarak ölçün.
 - **Patlatma (`0–100%`):** Tüm tek veya tandem parçaları eksenel olarak ayırın.
-- **`▶ 3B Calistir` + Hız / Yön / `⟲ 0°`:** Giriş mili, Kademe 1 diskleri, ara kademe mili, Kademe 2 diskleri ve nihai çıkış taşıyıcıyı gerçek kinematik oranlarıyla canlı çalıştırın.
-- **`Kasa Saydam`:** Alt gövde, ara kademe gövdesi ve üst kapağı saydamlaştırarak iç diş kavramasını görün.
 
 ### 4. Üretim Dosyalarını Dışa Aktarma ve CLI Doğrulama
 Web'de **"TUM PAKETI INDIR (.ZIP)"** veya masaüstünde **"DISA AKTAR"** ile `stl/`, `step/`, `dxf/`, `report.txt`, `bom.csv` ve `design_params.json` çıktılarının tamamı üretilir.
