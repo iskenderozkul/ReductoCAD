@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CycloReducto 2.0 Web — Sikloidal Redüktör Tasarım ve Tam Montaj CAD</title>
+  <link rel="stylesheet" href="./docs/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">CycloReducto 2.0 Web <span>Dr. İskender ÖZKUL</span></div>
+    <label for="cboPreset" style="color:#94a3b8;font-size:12px">Preset:</label>
+    <select id="cboPreset"></select>
+    <button id="btnCalc" class="primary">HESAPLA &amp; DOGRULA</button>
+    <button id="btnDownloadZip" class="success">TUM PAKETI INDIR (.ZIP: STL+STEP+DXF+BOM)</button>
+    <div class="spacer"></div>
+    <a class="btn-link" href="https://github.com/iskenderozkul/cycloidal-drive" target="_blank" rel="noopener">GitHub Repo</a>
+  </header>
+
+  <main class="workspace">
+    <aside class="sidebar">
+      <div class="side-tabs">
+        <button class="active" data-tab="tabPerf">Performans</button>
+        <button data-tab="tabCyc">Sikloid</button>
+        <button data-tab="tabDisc">Disk/Delik</button>
+        <button data-tab="tabHouse">Kasa/Rulman</button>
+      </div>
+
+      <div class="side-body">
+        <div id="tabPerf" class="tab-pane active">
+          <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="torqueOut_Nm" type="number" step="0.5" min="0.5"></div>
+          <div class="field-row"><label>Motor Devri n1 [rpm]</label><input id="n1_rpm" type="number" step="10" min="1"></div>
+          <div class="field-row"><label>Hedef Omur [saat]</label><input id="lifeHours" type="number" step="500" min="100"></div>
+          <div class="field-row"><label>Emniyet Katsayisi SF</label><input id="safety" type="number" step="0.1" min="1"></div>
+          <div class="field-row"><label>Kullanim Faktoru KA</label><input id="appFactor" type="number" step="0.05" min="1"></div>
+          <div class="field-col"><label>Disk &amp; Govde Malzemesi</label><select id="discSteelName"></select></div>
+          <div class="field-col"><label>Mil &amp; Pim Malzemesi</label><select id="shaftSteelName"></select></div>
+        </div>
+
+        <div id="tabCyc" class="tab-pane">
+          <div class="field-row"><label>Sabit Pim Sayisi Zp</label><input id="pins" type="number" step="1" min="6" max="60"></div>
+          <div class="field-row">
+            <label>Lob Farki k (Zc=Zp-k)</label>
+            <select id="toothDiff">
+              <option value="1">1 - tek fark</option>
+              <option value="2">2 - ikili lob</option>
+            </select>
+          </div>
+          <div class="field-row"><label>Pim Pitch Rw [mm]</label><input id="ringPitchRadius_mm" type="number" step="0.5" min="10"></div>
+          <div class="field-row"><label>Eksantrisite e [mm]</label><input id="eccentricity_mm" type="number" step="0.05" min="0.2"></div>
+          <label class="check-row"><input id="useBearingRollers" type="checkbox"> Sabit pim olarak RULMAN kullan</label>
+          <div class="field-row"><label>Sert Sabit Pim Capi [mm]</label><input id="ringPinDia_mm" type="number" step="0.5" min="2"></div>
+          <div class="field-row"><label>Profil Boslugu dr [mm]</label><input id="profileClearance_mm" type="number" step="0.01" min="0"></div>
+          <button id="btnSuggestRw" class="helper-btn">K1 ~ 0.85 icin Onerilen Rw Hesapla</button>
+        </div>
+
+        <div id="tabDisc" class="tab-pane">
+          <label class="check-row"><input id="dualDisc" type="checkbox"> Cift Sikloidal Disk (180° Faz)</label>
+          <div class="field-row"><label>Tek Disk Kalinligi [mm]</label><input id="discWidth_mm" type="number" step="0.5" min="2"></div>
+          <div class="field-row"><label>Ara Bilezik (Spacer) [mm]</label><input id="spacerWidth_mm" type="number" step="0.5" min="0.5"></div>
+          <div class="field-row"><label>Cikis Pimi Adedi N_out</label><input id="outputPinCount" type="number" step="1" min="3" max="16"></div>
+          <div class="field-row"><label>Cikis Pimi Capi [mm]</label><input id="outputPinDia_mm" type="number" step="0.5" min="2"></div>
+          <div class="field-row"><label>Cikis Pitch R_out [mm]</label><input id="outputPitchRadius_mm" type="number" step="0.5" min="6"></div>
+          <div class="field-row"><label>Delik Radyal Bosluk [mm]</label><input id="outputHoleClearance_mm" type="number" step="0.01" min="0"></div>
+          <button id="btnAutoOut" class="helper-btn">Optimum R_out Otomatik Yerlestir</button>
+        </div>
+
+        <div id="tabHouse" class="tab-pane">
+          <div class="field-row"><label>Motor Arayuzu</label><select id="motorMountName"></select></div>
+          <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="inputShaftDia_mm" type="number" step="0.5" min="3"></div>
+          <div class="field-row"><label>Kasa Dis Duvar Payi [mm]</label><input id="housingWall_mm" type="number" step="0.5" min="3"></div>
+          <div class="field-row"><label>Alt Taban Kalinligi [mm]</label><input id="baseThickness_mm" type="number" step="0.5" min="4"></div>
+          <div class="field-row"><label>Ust Kapak Kalinligi [mm]</label><input id="coverThickness_mm" type="number" step="0.5" min="4"></div>
+          <div class="field-row"><label>Kasa Civata Adedi</label><input id="housingBoltCount" type="number" step="1" min="4"></div>
+          <label class="check-row"><input id="autoBearings" type="checkbox"> Rulmanlari otomatik sec</label>
+          <div class="field-col"><label>Pim Rulmani (Rulman Modunda)</label><select id="rollerBearingName"></select></div>
+          <div class="field-col"><label>Eksantrik Disk Rulmani</label><select id="centerBearingName"></select></div>
+          <div class="field-col"><label>Cikis Ana Rulmani</label><select id="outputBearingName"></select></div>
+        </div>
+      </div>
+
+      <div id="statusBox" class="status-box ok">Hazirlanıyor...</div>
+    </aside>
+
+    <section class="main-area">
+      <div class="view-tabs">
+        <button class="vtab active" data-view="view3d">3B Tam Montaj &amp; Patlatma</button>
+        <button class="vtab" data-view="view2d">2B Kinematik Kesit</button>
+        <button class="vtab" data-view="viewData">Kontroller, BOM &amp; Rapor</button>
+        <div id="kpiStrip" class="kpi-strip"></div>
+      </div>
+
+      <div class="view-stage">
+        <div id="view3d" class="view-pane active">
+          <div class="toolbar">
+            <label class="inline">Patlatma: <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:120px"> <span id="lblExplode">0%</span></label>
+            <button id="btn3dAnim">▶ 3B Calistir</button>
+            <button id="btn3dXray">Kasa Saydam</button>
+            <button id="btn3dIso">Izometrik</button>
+            <button id="btn3dTop">Ustten</button>
+            <button id="btn3dFront">Onden</button>
+            <button id="btn3dPng">PNG Kaydet</button>
+          </div>
+          <div class="canvas-wrap">
+            <div id="viewer3dContainer"></div>
+            <aside class="parts-drawer">
+              <h4>Parcalar &amp; Tekil Indirme</h4>
+              <div id="partsList"></div>
+            </aside>
+          </div>
+        </div>
+
+        <div id="view2d" class="view-pane">
+          <div class="toolbar">
+            <button id="btn2dAnim">▶ 2B Animasyon</button>
+            <label class="inline"><input id="chk2dHousing" type="checkbox" checked> Kasa &amp; Pimler</label>
+            <label class="inline"><input id="chk2dDisc1" type="checkbox" checked> Disk 1</label>
+            <label class="inline"><input id="chk2dDisc2" type="checkbox" checked> Disk 2 (180°)</label>
+            <label class="inline"><input id="chk2dOutPins" type="checkbox" checked> Cikis Pimleri</label>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="canvas2d"></canvas>
+            <div id="hud2d" class="hud2d"></div>
+          </div>
+        </div>
+
+        <div id="viewData" class="view-pane">
+          <div class="data-scroll">
+            <div class="card">
+              <h3>Tekil Uretim Dosyalari (STL / STEP / DXF / BOM / Rapor)</h3>
+              <div id="dlGrid" class="dl-grid"></div>
+            </div>
+            <div class="card">
+              <h3>Muhendislik ve 360° Kinematik Kontroller</h3>
+              <table class="grid">
+                <thead><tr><th>Durum</th><th>Kontrol</th><th>Deger</th><th>Limit</th><th>Aciklama</th></tr></thead>
+                <tbody id="checksBody"></tbody>
+              </table>
+            </div>
+            <div class="card">
+              <h3>Parca Listesi (BOM)</h3>
+              <table class="grid">
+                <thead><tr><th>#</th><th>Parca</th><th>Adet</th><th>Malzeme / Standart</th><th>Olcu</th></tr></thead>
+                <tbody id="bomBody"></tbody>
+              </table>
+            </div>
+            <div class="card">
+              <h3>Tam Muhendislik Raporu</h3>
+              <pre id="reportBox" class="report-box"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="./docs/app.js"></script>
+</body>
+</html>
