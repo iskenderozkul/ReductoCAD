@@ -1,0 +1,37 @@
+# Build outputs & binaries
+app/src/bin/
+app/src/obj/
+app/CycloReducto.exe
+app/output/
+app/output_cli/
+app/output_verify/
+app/ui_*.ps1
+*.exe
+*.dll
+*.pdb
+*.user
+*.suo
+.vs/
+
+# SolidWorks & local reference files (kept local, excluded from repo)
+*.SLDPRT
+*.SLDASM
+*.sldprt
+*.sldasm
+*.STEP
+*.step
+*.xlsx
+Nema 17/
+6802/
+equations.txt
+
+# Office / SolidWorks temporary lock files
+~$*
+*.tmp
+*.bak
+
+# OS / Editor
+Thumbs.db
+.DS_Store
+__pycache__/
+*.pyc
