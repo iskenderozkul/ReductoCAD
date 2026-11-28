@@ -20,7 +20,7 @@
     <label for="cboPreset" class="preset-label">Preset:</label>
     <select id="cboPreset"></select>
     <button id="btnCalc" class="primary">HESAPLA &amp; DOGRULA</button>
-    <button id="btnDownloadZip" class="success">TUM PAKETI INDIR (.ZIP: STL+STEP+DXF+BOM)</button>
+    <button id="btnDownloadZip" class="success">TUM PAKETI INDIR (.ZIP: STEP+SW2020+FUSION+STL+DXF)</button>
     <div class="spacer"></div>
     <button id="btnTheme" title="Acik / Koyu Tema">🌙 Koyu Tema</button>
     <a class="btn-link" href="https://github.com/iskenderozkul/cycloidal-drive" target="_blank" rel="noopener">GitHub Repo</a>
@@ -62,41 +62,132 @@
           </div>
 
           <div id="tabCyc" class="tab-pane">
-            <div class="field-row"><label>Sabit Pim Sayisi Zp</label><input id="pins" type="number" step="1" min="6" max="60"></div>
+            <div class="field-row"><label title="Kasa cevresindeki sabit pim veya rulman adedi (Zc = Zp - k)">Sabit Pim Sayisi Zp</label><input id="pins" type="number" step="1" min="6" max="60"></div>
             <div class="field-row">
-              <label>Lob Farki k (Zc=Zp-k)</label>
+              <label title="Disk lob sayisi ile pim sayisi farki (Tahvil = (Zp-k)/k)">Lob Farki k (Zc=Zp-k)</label>
               <select id="toothDiff"><option value="1">1 - tek fark</option><option value="2">2 - ikili lob</option></select>
             </div>
-            <div class="field-row"><label>Pim Pitch Rw [mm]</label><input id="ringPitchRadius_mm" type="number" step="0.5" min="10"></div>
-            <div class="field-row"><label>Eksantrisite e [mm]</label><input id="eccentricity_mm" type="number" step="0.05" min="0.2"></div>
-            <label class="check-row"><input id="useBearingRollers" type="checkbox"> Sabit pim olarak RULMAN kullan</label>
-            <div class="field-row"><label>Sert Sabit Pim Capi [mm]</label><input id="ringPinDia_mm" type="number" step="0.5" min="2"></div>
-            <div class="field-row"><label>Profil Boslugu dr [mm]</label><input id="profileClearance_mm" type="number" step="0.01" min="0"></div>
+            <div class="field-row"><label title="Sabit pim merkezlerinin dizildigi yaricap [mm]">Pim Pitch Rw [mm]</label><input id="ringPitchRadius_mm" type="number" step="0.5" min="10"></div>
+            <div class="field-row"><label title="Giris eksantrik kam kacikligi e [mm]">Eksantrisite e [mm]</label><input id="eccentricity_mm" type="number" step="0.05" min="0.2"></div>
+            <label class="check-row" title="Aktif edildiginde sabit pim yerine uyan ticari minyatur rulman secilir"><input id="useBearingRollers" type="checkbox"> Sabit pim olarak RULMAN kullan</label>
+            <div class="field-row"><label title="Sert sabit pim dis capi Dp = 2*rp [mm]">Sert Sabit Pim Capi [mm]</label><input id="ringPinDia_mm" type="number" step="0.5" min="2"></div>
+            <div class="field-row"><label title="Montaj/yaglama icin dis profil radyal boslugu [mm]">Profil Boslugu dr [mm]</label><input id="profileClearance_mm" type="number" step="0.01" min="0"></div>
             <button id="btnSuggestRw" class="helper-btn">K1 ~ 0.85 icin Onerilen Rw Hesapla</button>
+
+            <details class="param-guide" open>
+              <summary>Gorsel Parametre Rehberi (Sikloid Profili)</summary>
+              <div class="param-guide-body">
+                <svg class="param-svg" viewBox="0 0 280 155" aria-label="Sikloid geometri semasi">
+                  <rect x="0" y="0" width="280" height="155" fill="#ffffff"/>
+                  <circle cx="95" cy="78" r="56" fill="none" stroke="#94a3b8" stroke-dasharray="4 3" stroke-width="1.2"/>
+                  <circle cx="95" cy="22" r="7" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+                  <circle cx="143" cy="50" r="7" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+                  <circle cx="143" cy="106" r="7" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+                  <circle cx="95" cy="134" r="7" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+                  <circle cx="47" cy="106" r="7" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+                  <circle cx="47" cy="50" r="7" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+                  <path d="M 103 30 Q 124 44 134 54 Q 130 78 134 102 Q 112 115 103 126 Q 82 118 60 102 Q 66 78 60 54 Q 78 42 103 30 Z" fill="rgba(215,165,70,0.28)" stroke="#b45309" stroke-width="1.5"/>
+                  <line x1="95" y1="78" x2="143" y2="50" stroke="#0284c7" stroke-width="1.4"/>
+                  <text x="116" y="61" font-size="10" font-weight="bold" fill="#0369a1">Rw</text>
+                  <line x1="95" y1="78" x2="104" y2="78" stroke="#dc2626" stroke-width="2"/>
+                  <circle cx="104" cy="78" r="2.2" fill="#dc2626"/>
+                  <circle cx="95" cy="78" r="2.2" fill="#0f172a"/>
+                  <text x="98" y="90" font-size="10" font-weight="bold" fill="#dc2626">e</text>
+                  <line x1="143" y1="99" x2="143" y2="113" stroke="#15803d" stroke-width="1.4"/>
+                  <text x="153" y="109" font-size="9.5" font-weight="bold" fill="#15803d">Dp (2·rp)</text>
+                  <text x="166" y="25" font-size="9.5" fill="#0f172a"><tspan font-weight="bold">Zp:</tspan> Sabit pim sayisi</text>
+                  <text x="166" y="42" font-size="9.5" fill="#0f172a"><tspan font-weight="bold">Zc:</tspan> Disk lobu (Zp - k)</text>
+                  <text x="166" y="59" font-size="9.5" fill="#0f172a"><tspan font-weight="bold">Rw:</tspan> Pim dizilim yaricapi</text>
+                  <text x="166" y="76" font-size="9.5" fill="#0f172a"><tspan font-weight="bold">e:</tspan> Eksantrik kaciklik</text>
+                  <text x="166" y="93" font-size="9.5" fill="#0f172a"><tspan font-weight="bold">dr:</tspan> Dis-pim tolerans payi</text>
+                  <text x="166" y="132" font-size="9" font-weight="bold" fill="#0369a1">K1 = (e·Zp)/(k·Rw) &lt; 0.92</text>
+                </svg>
+                <div class="param-guide-caption"><b>Kural:</b> Pimler ust uste binmemeli (<code>Rw &gt; Zp·Dp/2π</code>) ve <code>K1 &lt; 0.92</code> kalmalidir.</div>
+              </div>
+            </details>
           </div>
 
           <div id="tabDisc" class="tab-pane">
-            <label class="check-row"><input id="dualDisc" type="checkbox"> Cift Sikloidal Disk (180° Faz)</label>
-            <div class="field-row"><label>Tek Disk Kalinligi [mm]</label><input id="discWidth_mm" type="number" step="0.5" min="2"></div>
-            <div class="field-row"><label>Ara Bilezik (Spacer) [mm]</label><input id="spacerWidth_mm" type="number" step="0.5" min="0.5"></div>
-            <div class="field-row"><label>Cikis Pimi Adedi N_out</label><input id="outputPinCount" type="number" step="1" min="3" max="16"></div>
-            <div class="field-row"><label>Cikis Pimi Capi [mm]</label><input id="outputPinDia_mm" type="number" step="0.5" min="2"></div>
-            <div class="field-row"><label>Cikis Pitch R_out [mm]</label><input id="outputPitchRadius_mm" type="number" step="0.5" min="6"></div>
-            <div class="field-row"><label>Delik Radyal Bosluk [mm]</label><input id="outputHoleClearance_mm" type="number" step="0.01" min="0"></div>
+            <label class="check-row" title="Balans ve yuk paylasimi icin 180° faz farkli iki disk kullanir"><input id="dualDisc" type="checkbox"> Cift Sikloidal Disk (180° Faz)</label>
+            <div class="field-row"><label title="Tek bir sikloidal diskin eksenel kalinligi [mm]">Tek Disk Kalinligi [mm]</label><input id="discWidth_mm" type="number" step="0.5" min="2"></div>
+            <div class="field-row"><label title="Disk 1 ve Disk 2 arasindaki bosluk pulu (Spacer) kalinligi [mm]">Ara Bilezik (Spacer) [mm]</label><input id="spacerWidth_mm" type="number" step="0.5" min="0.5"></div>
+            <div class="field-row"><label title="Cikis tasiyicisindaki tahrik pimi sayisi">Cikis Pimi Adedi N_out</label><input id="outputPinCount" type="number" step="1" min="3" max="16"></div>
+            <div class="field-row"><label title="Cikis tahrik piminin gercek capi d_out [mm]">Cikis Pimi Capi [mm]</label><input id="outputPinDia_mm" type="number" step="0.5" min="2"></div>
+            <div class="field-row"><label title="Cikis pimlerinin dizildigi yaricap R_out [mm]">Cikis Pitch R_out [mm]</label><input id="outputPitchRadius_mm" type="number" step="0.5" min="6"></div>
+            <div class="field-row"><label title="Delik capi = d_out + 2·e + 2·bosluk [mm]">Delik Radyal Bosluk [mm]</label><input id="outputHoleClearance_mm" type="number" step="0.01" min="0"></div>
             <button id="btnAutoOut" class="helper-btn">Optimum R_out Otomatik Yerlestir</button>
+
+            <details class="param-guide" open>
+              <summary>Gorsel Parametre Rehberi (Disk &amp; Delikler)</summary>
+              <div class="param-guide-body">
+                <svg class="param-svg" viewBox="0 0 280 162" aria-label="Disk ve cikis deligi olculeri">
+                  <rect x="0" y="0" width="280" height="162" fill="#ffffff"/>
+                  <!-- Sol: On kesit / Disk delik duzeni -->
+                  <circle cx="72" cy="80" r="56" fill="rgba(234,179,8,0.22)" stroke="#b45309" stroke-width="1.5"/>
+                  <circle cx="72" cy="80" r="15" fill="#ffffff" stroke="#334155" stroke-width="1.4"/>
+                  <circle cx="72" cy="80" r="35" fill="none" stroke="#0284c7" stroke-dasharray="3 2" stroke-width="1.2"/>
+                  <!-- Cikis delikleri (buyuk) + pimler (icerde) -->
+                  <circle cx="107" cy="80" r="10.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+                  <circle cx="105" cy="80" r="6.5" fill="rgba(220,38,38,0.55)" stroke="#991b1b" stroke-width="1.1"/>
+                  <circle cx="72" cy="45" r="10.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+                  <circle cx="70" cy="45" r="6.5" fill="rgba(220,38,38,0.55)" stroke="#991b1b" stroke-width="1.1"/>
+                  <circle cx="37" cy="80" r="10.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+                  <circle cx="35" cy="80" r="6.5" fill="rgba(220,38,38,0.55)" stroke="#991b1b" stroke-width="1.1"/>
+                  <circle cx="72" cy="115" r="10.5" fill="#ffffff" stroke="#0f172a" stroke-width="1.2"/>
+                  <circle cx="70" cy="115" r="6.5" fill="rgba(220,38,38,0.55)" stroke="#991b1b" stroke-width="1.1"/>
+                  <line x1="72" y1="80" x2="107" y2="80" stroke="#0284c7" stroke-width="1.3"/>
+                  <text x="84" y="75" font-size="9.5" font-weight="bold" fill="#0369a1">R_out</text>
+                  <text x="58" y="83" font-size="8.5" font-weight="bold" fill="#334155">Merkez</text>
+                  <text x="15" y="150" font-size="9" font-weight="bold" fill="#0f172a">D_delik = D_pim + 2e + 2·bosluk</text>
+
+                  <!-- Sag: Eksenel kesit (Disk1 + Spacer + Disk2) -->
+                  <rect x="165" y="28" width="22" height="58" fill="#eab308" fill-opacity="0.55" stroke="#92400e" stroke-width="1.2"/>
+                  <rect x="187" y="42" width="9" height="30" fill="#a855f7" fill-opacity="0.45" stroke="#6b21a8" stroke-width="1.2"/>
+                  <rect x="196" y="28" width="22" height="58" fill="#22c55e" fill-opacity="0.55" stroke="#15803d" stroke-width="1.2"/>
+                  <rect x="152" y="49" width="84" height="10" fill="rgba(220,38,38,0.45)" stroke="#991b1b" stroke-width="1.1"/>
+                  <text x="164" y="21" font-size="8.5" font-weight="bold" fill="#92400e">Disk 1</text>
+                  <text x="198" y="21" font-size="8.5" font-weight="bold" fill="#15803d">Disk 2</text>
+                  <text x="162" y="102" font-size="8.8" fill="#0f172a"><tspan font-weight="bold">t:</tspan> Tek disk kalinligi</text>
+                  <text x="162" y="116" font-size="8.8" fill="#6b21a8"><tspan font-weight="bold">s:</tspan> Ara Bilezik (Spacer)</text>
+                  <text x="162" y="130" font-size="8.8" fill="#991b1b"><tspan font-weight="bold">N_out:</tspan> Cikis pim adedi</text>
+                </svg>
+                <div class="param-guide-caption">Disk delikleri, eksantrik yorunge nedeniyle pime gore <code>+2·e</code> daha buyuk acilir.</div>
+              </div>
+            </details>
           </div>
 
           <div id="tabHouse" class="tab-pane">
-            <div class="field-row"><label>Motor Arayuzu</label><select id="motorMountName"></select></div>
-            <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="inputShaftDia_mm" type="number" step="0.5" min="3"></div>
-            <div class="field-row"><label>Kasa Dis Duvar Payi [mm]</label><input id="housingWall_mm" type="number" step="0.5" min="3"></div>
-            <div class="field-row"><label>Alt Taban Kalinligi [mm]</label><input id="baseThickness_mm" type="number" step="0.5" min="4"></div>
-            <div class="field-row"><label>Ust Kapak Kalinligi [mm]</label><input id="coverThickness_mm" type="number" step="0.5" min="4"></div>
-            <div class="field-row"><label>Kasa Civata Adedi</label><input id="housingBoltCount" type="number" step="1" min="4"></div>
+            <div class="field-row"><label title="Motor flans civata kalibi ve pilot yuvasi standardi">Motor Arayuzu</label><select id="motorMountName"></select></div>
+            <div class="field-row"><label title="Motor/giris mili capi (kam et kalinligini belirler) [mm]">Giris Mili Capi [mm]</label><input id="inputShaftDia_mm" type="number" step="0.5" min="3"></div>
+            <div class="field-row"><label title="Sabit pim ceplerinin disinda kalan kasa et kalinligi [mm]">Kasa Dis Duvar Payi [mm]</label><input id="housingWall_mm" type="number" step="0.5" min="3"></div>
+            <div class="field-row"><label title="Motor montaj flansi taban et kalinligi [mm]">Alt Taban Kalinligi [mm]</label><input id="baseThickness_mm" type="number" step="0.5" min="4"></div>
+            <div class="field-row"><label title="Cikis ana rulmanini tasiyan ust kapak kalinligi [mm]">Ust Kapak Kalinligi [mm]</label><input id="coverThickness_mm" type="number" step="0.5" min="4"></div>
+            <div class="field-row"><label title="Alt govde ve ust kapagi birlestiren civata sayisi">Kasa Civata Adedi</label><input id="housingBoltCount" type="number" step="1" min="4"></div>
             <label class="check-row"><input id="autoBearings" type="checkbox"> Rulmanlari otomatik sec</label>
             <div class="field-col"><label>Pim Rulmani (Rulman Modunda)</label><select id="rollerBearingName"></select></div>
             <div class="field-col"><label>Eksantrik Disk Rulmani</label><select id="centerBearingName"></select></div>
             <div class="field-col"><label>Cikis Ana Rulmani</label><select id="outputBearingName"></select></div>
+
+            <details class="param-guide">
+              <summary>Gorsel Parametre Rehberi (Kasa &amp; Rulmanlar)</summary>
+              <div class="param-guide-body">
+                <svg class="param-svg" viewBox="0 0 280 130" aria-label="Kasa ve rulman kesiti">
+                  <rect x="0" y="0" width="280" height="130" fill="#ffffff"/>
+                  <rect x="20" y="88" width="120" height="22" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+                  <rect x="20" y="20" width="120" height="20" fill="#cbd5e1" stroke="#334155" stroke-width="1.2"/>
+                  <rect x="20" y="40" width="16" height="48" fill="#94a3b8" stroke="#334155" stroke-width="1.2"/>
+                  <rect x="124" y="40" width="16" height="48" fill="#94a3b8" stroke="#334155" stroke-width="1.2"/>
+                  <rect x="52" y="48" width="56" height="32" fill="#fde68a" stroke="#b45309" stroke-width="1.2"/>
+                  <rect x="70" y="44" width="20" height="68" fill="#fca5a5" stroke="#dc2626" stroke-width="1.1"/>
+                  <rect x="64" y="14" width="32" height="16" fill="#bae6fd" stroke="#0284c7" stroke-width="1.1"/>
+                  <text x="150" y="28" font-size="9" fill="#0f172a"><tspan font-weight="bold">Ust Kapak:</tspan> Cikis ana rulmani</text>
+                  <text x="150" y="48" font-size="9" fill="#0f172a"><tspan font-weight="bold">Duvar:</tspan> Pim disi govde et payi</text>
+                  <text x="150" y="68" font-size="9" fill="#b45309"><tspan font-weight="bold">Eksantrik Rulman:</tspan> Disk merkezi</text>
+                  <text x="150" y="88" font-size="9" fill="#dc2626"><tspan font-weight="bold">Giris Mili:</tspan> Motor mil capi</text>
+                  <text x="150" y="108" font-size="9" fill="#0f172a"><tspan font-weight="bold">Alt Taban:</tspan> Motor flans yuvasi</text>
+                </svg>
+              </div>
+            </details>
           </div>
 
           <div id="tabTandem" class="tab-pane">
@@ -151,6 +242,27 @@
             • Montaj Faz Kosulu: <code>(Zs + Zr) mod Np = 0</code><br>
             • Tahvil Orani: <code>i = 1 + Zr / Zs</code> (ayni yon)
           </div>
+          <details class="param-guide" open>
+            <summary>Gorsel Parametre Rehberi (Planet Disli)</summary>
+            <div class="param-guide-body">
+              <svg class="param-svg" viewBox="0 0 280 128" aria-label="Planet disli olculeri">
+                <rect x="0" y="0" width="280" height="128" fill="#ffffff"/>
+                <circle cx="68" cy="64" r="52" fill="rgba(100,116,139,0.16)" stroke="#334155" stroke-width="1.5"/>
+                <circle cx="68" cy="64" r="16" fill="rgba(217,119,6,0.35)" stroke="#b45309" stroke-width="1.5"/>
+                <circle cx="68" cy="30" r="16" fill="rgba(22,163,74,0.32)" stroke="#15803d" stroke-width="1.4"/>
+                <circle cx="97" cy="81" r="16" fill="rgba(22,163,74,0.32)" stroke="#15803d" stroke-width="1.4"/>
+                <circle cx="39" cy="81" r="16" fill="rgba(22,163,74,0.32)" stroke="#15803d" stroke-width="1.4"/>
+                <circle cx="68" cy="64" r="34" fill="none" stroke="#0284c7" stroke-dasharray="3 2" stroke-width="1.1"/>
+                <text x="61" y="67" font-size="9" font-weight="bold" fill="#b45309">Zs</text>
+                <text x="61" y="33" font-size="9" font-weight="bold" fill="#15803d">Zp</text>
+                <text x="134" y="26" font-size="9" fill="#b45309"><tspan font-weight="bold">Zs:</tspan> Gunes dis sayisi (giris)</text>
+                <text x="134" y="44" font-size="9" fill="#15803d"><tspan font-weight="bold">Zp / Np:</tspan> Planet disi / adedi</text>
+                <text x="134" y="62" font-size="9" fill="#334155"><tspan font-weight="bold">Zr:</tspan> Sabit ic cember (Zs+2Zp)</text>
+                <text x="134" y="80" font-size="9" fill="#0284c7"><tspan font-weight="bold">R_orb:</tspan> Tasiyici yorunge = m(Zs+Zp)/2</text>
+                <text x="134" y="98" font-size="9" fill="#0f172a"><tspan font-weight="bold">m / b:</tspan> Modul &amp; dis genisligi</text>
+              </svg>
+            </div>
+          </details>
         </div>
       </div>
 
@@ -176,10 +288,31 @@
             • Tahvil: <code>i = -Zf / 2</code> (ters yon)<br>
             • 3B gorunumde esnek disli kap (Flexspline) canli elastik eliptik deformasyon gosterir.
           </div>
+          <details class="param-guide" open>
+            <summary>Gorsel Parametre Rehberi (Strain Wave)</summary>
+            <div class="param-guide-body">
+              <svg class="param-svg" viewBox="0 0 280 128" aria-label="Gerinim dalgali disli semasi">
+                <rect x="0" y="0" width="280" height="128" fill="#ffffff"/>
+                <circle cx="68" cy="64" r="52" fill="rgba(100,116,139,0.16)" stroke="#334155" stroke-width="1.5"/>
+                <ellipse cx="68" cy="64" rx="46" ry="38" fill="rgba(2,132,199,0.18)" stroke="#0284c7" stroke-width="1.8"/>
+                <ellipse cx="68" cy="64" rx="35" ry="27" fill="rgba(217,119,6,0.34)" stroke="#b45309" stroke-width="1.4"/>
+                <line x1="68" y1="64" x2="114" y2="64" stroke="#dc2626" stroke-width="1.5"/>
+                <text x="84" y="60" font-size="8.5" font-weight="bold" fill="#dc2626">+w0</text>
+                <text x="132" y="26" font-size="9" fill="#334155"><tspan font-weight="bold">Zc:</tspan> Sabit disli halka (Zf + 2)</text>
+                <text x="132" y="44" font-size="9" fill="#0284c7"><tspan font-weight="bold">Zf:</tspan> Esnek kap dis sayisi</text>
+                <text x="132" y="62" font-size="9" fill="#dc2626"><tspan font-weight="bold">w0:</tspan> Radyal esneme genligi (=m)</text>
+                <text x="132" y="80" font-size="9" fill="#b45309"><tspan font-weight="bold">t:</tspan> Kap et kalinligi (yorulma)</text>
+                <text x="132" y="98" font-size="9" fill="#0f172a"><tspan font-weight="bold">L:</tspan> Esnek kap boyu (L &gt;= 0.45·D0)</text>
+              </svg>
+            </div>
+          </details>
         </div>
       </div>
 
-      <div id="statusBox" class="status-box ok">Hazirlaniyor...</div>
+      <div class="status-wrap">
+        <div id="statusBox" class="status-box ok">Hazirlaniyor...</div>
+        <button id="btnAutoFix" class="autofix-btn" style="display:none">⚡ Guvenli Olculere Otomatik Duzelt</button>
+      </div>
     </aside>
 
     <section class="main-area">
@@ -206,6 +339,7 @@
             <button id="btn3dIso">Izometrik</button>
             <button id="btn3dTop">Ustten</button>
             <button id="btn3dFront">Onden</button>
+            <button id="btn3dProj" title="Perspektif / Ortografik Kamera (Temas Kontrolu)">Ortografik</button>
             <button id="btn3dPng">PNG</button>
           </div>
           <div class="toolbar toolbar-sub">
@@ -238,6 +372,14 @@
             </div>
             <div id="hud3d" class="hud3d"></div>
             <div class="badge3d-warn">UYARI: Yalnizca egitim/on tasarim amaclidir; hicbir sorumluluk kabul edilmez.</div>
+            <div id="guardOverlay3d" class="guard-overlay">
+              <div class="guard-card">
+                <h4>GEOMETRI KORUMA — OVERSIZE / CAKISMA ENGELLENDI</h4>
+                <p>Girilen olculer geometrik olarak kendini kesen veya imkansiz bir montaj olusturdugundan bozuk 3B model ve CAD ciktisi uretimi engellendi:</p>
+                <ul id="guardList3d"></ul>
+                <button id="btnGuardFix3d" class="autofix-btn">⚡ Guvenli Olculere Otomatik Duzelt</button>
+              </div>
+            </div>
             <aside class="parts-drawer">
               <h4 id="partsHeader">Parcalar &amp; Gorunurluk</h4>
               <div id="partsList"></div>
@@ -273,13 +415,21 @@
           <div class="canvas-wrap">
             <canvas id="canvas2d"></canvas>
             <div id="hud2d" class="hud2d"></div>
+            <div id="guardOverlay2d" class="guard-overlay">
+              <div class="guard-card">
+                <h4>GEOMETRI KORUMA — OVERSIZE / CAKISMA ENGELLENDI</h4>
+                <p>Bozuk geometri olusumunu onlemek icin cizim ve CAD indirmeleri durduruldu:</p>
+                <ul id="guardList2d"></ul>
+                <button id="btnGuardFix2d" class="autofix-btn">⚡ Guvenli Olculere Otomatik Duzelt</button>
+              </div>
+            </div>
           </div>
         </div>
 
         <div id="viewData" class="view-pane">
           <div class="data-scroll">
             <div class="card">
-              <h3>Tekil Uretim Dosyalari (STL / STEP / DXF / BOM / Rapor)</h3>
+              <h3>Parametrik CAD &amp; Uretim Dosyalari (STEP AP214 / SolidWorks 2020+ / Fusion 360 / FreeCAD / STL / DXF)</h3>
               <div id="dlGrid" class="dl-grid"></div>
             </div>
             <div class="card">

@@ -1,4 +1,19 @@
-import { CATALOG, DISCLAIMER_TR, PRESETS, computeDesign } from './engine.js';
+import {
+  CATALOG,
+  DISCLAIMER_TR,
+  PRESETS,
+  autoFixGeometry,
+  computeDesign,
+  evaluateGeometryGuard,
+  pickFittingRollerBearing
+} from './engine.js';
+import {
+  exportCadGuideTxt,
+  exportFreeCadScript,
+  exportFusion360Script,
+  exportSolidWorks2020Macro,
+  exportSolidWorksEquations
+} from './parametric_cad.js';
 import {
   buildAssembly,
   buildFullPackageEntries,
@@ -25,6 +40,7 @@ let currentDrive = 'cycloidal';
 let currentInp = { ...PRESETS.nema17 };
 let currentCalc = null;
 let currentAsm = null;
+let currentGuard = { blocked: false, errors: [], warnings: [] };
 let viewer3d = null;
 let isDarkTheme = false;
 let lastTelemetry = { phiDeg: 0, theta1Deg: 0, thetaOutDeg: 0, ratio: 29, driveType: 'cycloidal', isTandem: false };
@@ -46,16 +62,33 @@ function presetsForDrive(drive) {
   return Object.values(PRESETS);
 }
 
-function downloadBlob(filename, data, mime = 'application/octet-stream') {
-  const blob = data instanceof Blob ? data : new Blob([data], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+function downloadBlob(filename, dataOrFn, mime = 'application/octet-stream', allowWhenBlocked = false) {
+  if (!allowWhenBlocked && currentGuard?.blocked) {
+    const sb = $('statusBox');
+    if (sb) {
+      sb.className = 'status-box err';
+      sb.textContent = `INDIRME ENGELLENDI: ${currentGuard.errors[0] || 'Geometri koruma hatasi — once otomatik duzeltin.'}`;
+    }
+    return;
+  }
+  try {
+    const payload = typeof dataOrFn === 'function' ? dataOrFn() : dataOrFn;
+    const blob = payload instanceof Blob ? payload : new Blob([payload], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (err) {
+    const sb = $('statusBox');
+    if (sb) {
+      sb.className = 'status-box err';
+      sb.textContent = `Indirme hatasi (${filename}): ${err.message}`;
+    }
+  }
 }
 
 function applyTheme(dark) {
@@ -389,6 +422,11 @@ function sync3dUi() {
   $('btn3dXray').classList.toggle('active', viewer3d.housingXray);
   $('btn3dEdges').classList.toggle('active', viewer3d.showEdges);
   $('btn3dArrows').classList.toggle('active', viewer3d.showIndicators);
+  const projBtn = $('btn3dProj');
+  if (projBtn) {
+    projBtn.classList.toggle('active', viewer3d.isOrtho);
+    projBtn.textContent = viewer3d.isOrtho ? 'Ortografik (Aktif)' : 'Perspektif';
+  }
 
   const animBtn = $('btn3dAnim');
   animBtn.classList.toggle('active', viewer3d.animating);
@@ -443,16 +481,38 @@ function switchDrive(drive) {
   recalculate();
 }
 
+function renderGuardOverlays() {
+  const blocked = !!currentGuard?.blocked;
+  const htmlItems = (currentGuard?.errors || []).map(e => `<li>${e}</li>`).join('');
+  for (const [ovId, listId] of [['guardOverlay3d', 'guardList3d'], ['guardOverlay2d', 'guardList2d']]) {
+    const ov = $(ovId);
+    const ul = $(listId);
+    if (ul) ul.innerHTML = htmlItems;
+    if (ov) ov.classList.toggle('open', blocked);
+  }
+  const btnFix = $('btnAutoFix');
+  if (btnFix) btnFix.style.display = blocked ? 'block' : 'none';
+}
+
+function runAutoFix() {
+  readFormToInput();
+  const fixed = autoFixGeometry(currentDrive, currentInp);
+  loadInputToForm(fixed);
+  recalculate();
+}
+
 function recalculate() {
   readFormToInput();
   if (currentDrive === 'planetary') {
     const res = computePlanetary(currentInp);
     currentCalc = { input: currentInp, result: res };
-    currentAsm = buildPlanetaryAssembly(currentInp, res);
+    currentGuard = evaluateGeometryGuard('planetary', currentInp, res);
+    if (!currentGuard.blocked) currentAsm = buildPlanetaryAssembly(currentInp, res);
   } else if (currentDrive === 'strainwave') {
     const res = computeStrainWave(currentInp);
     currentCalc = { input: currentInp, result: res };
-    currentAsm = buildStrainWaveAssembly(currentInp, res);
+    currentGuard = evaluateGeometryGuard('strainwave', currentInp, res);
+    if (!currentGuard.blocked) currentAsm = buildStrainWaveAssembly(currentInp, res);
   } else {
     currentCalc = computeDesign(currentInp);
     currentInp = currentCalc.input;
@@ -461,13 +521,19 @@ function recalculate() {
       $('centerBearingName').value = currentInp.centerBearingName;
       $('outputBearingName').value = currentInp.outputBearingName;
     }
-    currentAsm = buildAssembly(currentInp, currentCalc.result);
-    currentAsm.driveType = 'cycloidal';
+    currentGuard = evaluateGeometryGuard('cycloidal', currentInp, currentCalc.result);
+    if (!currentGuard.blocked) {
+      currentAsm = buildAssembly(currentInp, currentCalc.result);
+      currentAsm.driveType = 'cycloidal';
+    }
   }
 
+  renderGuardOverlays();
   renderOutputs();
-  if (viewer3d) viewer3d.loadAssembly(currentAsm);
-  draw2D();
+  if (!currentGuard.blocked && currentAsm) {
+    if (viewer3d) viewer3d.loadAssembly(currentAsm);
+    draw2D();
+  }
 }
 
 function renderOutputs() {
@@ -480,20 +546,26 @@ function renderOutputs() {
   }[currentDrive] || '';
 
   const status = $('statusBox');
-  status.className = 'status-box ' + (bad === 0 ? 'ok' : 'err');
-  status.textContent = bad === 0
-    ? `ONAYLANDI (${driveLabel}) — Tahvil ${r.totalRatio.toFixed(1)}:1 | Kasa Ø${(2 * r.housingOuterR).toFixed(1)} x ${r.totalHeight_mm.toFixed(1)} mm`
-    : `${bad} KONTROL HATALI — Kontroller sekmesini inceleyin.`;
+  if (currentGuard.blocked) {
+    status.className = 'status-box err';
+    status.textContent = `GEOMETRI KORUMA (${driveLabel}): ${currentGuard.errors[0]}`;
+  } else {
+    status.className = 'status-box ' + (bad === 0 ? 'ok' : 'err');
+    status.textContent = bad === 0
+      ? `ONAYLANDI (${driveLabel}) — Tahvil ${r.totalRatio.toFixed(1)}:1 | Kasa Ø${(2 * r.housingOuterR).toFixed(1)} x ${r.totalHeight_mm.toFixed(1)} mm`
+      : `${bad} KONTROL HATALI — Kontroller sekmesini inceleyin.`;
+  }
 
+  const partCount = currentAsm?.parts?.length || 0;
   $('kpiStrip').innerHTML =
     `<span>Mimari: <b>${driveLabel}</b></span>` +
     `<span>Tahvil: <b>${r.totalRatio.toFixed(1)}:1</b></span>` +
-    `<span>Parca: <b>${currentAsm.parts.length}</b></span>` +
+    `<span>Parca: <b>${partCount}</b></span>` +
     `<span>Kasa: <b>Ø${(2 * r.housingOuterR).toFixed(1)}×${r.totalHeight_mm.toFixed(1)} mm</b></span>`;
 
   const drawer = $('partsList');
   drawer.innerHTML = '';
-  for (const p of currentAsm.parts) {
+  for (const p of (currentAsm?.parts || [])) {
     const item = document.createElement('div');
     item.className = 'part-item';
     item.dataset.slug = p.fileSlug;
@@ -516,8 +588,8 @@ function renderOutputs() {
     });
     item.querySelector('[data-vis-btn]').addEventListener('click', () => viewer3d?.togglePartVisible(p.fileSlug));
     item.querySelector('[data-trans-btn]').addEventListener('click', () => viewer3d?.togglePartTransparent(p.fileSlug));
-    item.querySelector('[data-stl]').addEventListener('click', () => downloadBlob(`${p.fileSlug}.stl`, exportStlBinary(p.triangles, p.fileSlug)));
-    item.querySelector('[data-step]').addEventListener('click', () => downloadBlob(`${p.fileSlug}.step`, exportPartStep(p), 'text/plain'));
+    item.querySelector('[data-stl]').addEventListener('click', () => downloadBlob(`${p.fileSlug}.stl`, () => exportStlBinary(p.triangles, p.fileSlug), 'application/octet-stream'));
+    item.querySelector('[data-step]').addEventListener('click', () => downloadBlob(`${p.fileSlug}.step`, () => exportPartStep(p), 'application/step'));
     drawer.appendChild(item);
   }
   sync3dUi();
@@ -546,32 +618,40 @@ function renderOutputs() {
 
   const dlGrid = $('dlGrid');
   dlGrid.innerHTML = '';
-  const addDl = (label, fn) => {
+  const addDl = (label, fn, highlight = false) => {
     const b = document.createElement('button');
     b.textContent = label;
+    if (highlight) b.className = 'dl-highlight';
     b.onclick = fn;
     dlGrid.appendChild(b);
   };
-  addDl('00_full_assembly.stl', () => downloadBlob('00_full_assembly.stl', exportAssemblyStl(currentAsm)));
-  addDl('00_full_assembly.step', () => downloadBlob('00_full_assembly.step', exportAssemblyStep(currentAsm), 'text/plain'));
-  if (Array.isArray(currentAsm.dxfFiles)) {
-    for (const df of currentAsm.dxfFiles) {
-      addDl(df.name, () => downloadBlob(df.name, df.data, 'text/plain'));
+  if (currentAsm) {
+    addDl('00_full_assembly.step (SW2020+/Fusion360)', () => downloadBlob('00_full_assembly.step', () => exportAssemblyStep(currentAsm), 'application/step'), true);
+    addDl('solidworks_2020_parametric.bas (Makro)', () => downloadBlob('solidworks_2020_parametric.bas', () => exportSolidWorks2020Macro(currentAsm), 'text/plain;charset=utf-8'), true);
+    addDl('solidworks_equations.txt (Denklemler)', () => downloadBlob('solidworks_equations.txt', () => exportSolidWorksEquations(currentAsm), 'text/plain;charset=utf-8'), true);
+    addDl('fusion360_parametric.py (Fusion API)', () => downloadBlob('fusion360_parametric.py', () => exportFusion360Script(currentAsm), 'text/plain;charset=utf-8'), true);
+    addDl('freecad_parametric.py (FreeCAD)', () => downloadBlob('freecad_parametric.py', () => exportFreeCadScript(currentAsm), 'text/plain;charset=utf-8'), true);
+    addDl('CAD_PARAMETRIK_REHBER.txt', () => downloadBlob('CAD_PARAMETRIK_REHBER.txt', () => exportCadGuideTxt(currentAsm), 'text/plain;charset=utf-8'));
+    addDl('00_full_assembly.stl', () => downloadBlob('00_full_assembly.stl', () => exportAssemblyStl(currentAsm), 'application/octet-stream'));
+    if (Array.isArray(currentAsm.dxfFiles)) {
+      for (const df of currentAsm.dxfFiles) {
+        addDl(df.name, () => downloadBlob(df.name, df.data, 'application/dxf'));
+      }
+    } else {
+      addDl('00_assembly_2d.dxf', () => downloadBlob('00_assembly_2d.dxf', () => exportAssemblyDxf(currentInp, r.isTandem ? r.stage2 : r), 'application/dxf'));
+      addDl('03_cycloidal_disc_1.dxf', () => downloadBlob('03_cycloidal_disc_1.dxf', () => exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, false), 'application/dxf'));
+      if (currentInp.dualDisc) addDl('04_cycloidal_disc_2.dxf', () => downloadBlob('04_cycloidal_disc_2.dxf', () => exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, true), 'application/dxf'));
+      if (r.isTandem) {
+        addDl('13_stage2_disc_1.dxf', () => downloadBlob('13_stage2_disc_1.dxf', () => exportDiscDxf(r.inp2, r.stage2, false), 'application/dxf'));
+        if (currentInp.stage2DualDisc) addDl('14_stage2_disc_2.dxf', () => downloadBlob('14_stage2_disc_2.dxf', () => exportDiscDxf(r.inp2, r.stage2, true), 'application/dxf'));
+      }
+      addDl('01_housing_base.dxf', () => downloadBlob('01_housing_base.dxf', () => exportHousingBaseDxf(currentInp, r.isTandem ? r.stage1 : r), 'application/dxf'));
+      addDl('08_housing_cover.dxf', () => downloadBlob('08_housing_cover.dxf', () => exportCoverDxf(currentInp, r.isTandem ? r.stage2 : r, r.commonHousingOuterR, r.commonBoltCircleR), 'application/dxf'));
+      addDl('07_output_carrier.dxf', () => downloadBlob('07_output_carrier.dxf', () => exportCarrierDxf(r.isTandem ? r.inp2 : currentInp, r.isTandem ? r.stage2 : r), 'application/dxf'));
     }
-  } else {
-    addDl('00_assembly_2d.dxf', () => downloadBlob('00_assembly_2d.dxf', exportAssemblyDxf(currentInp, r.isTandem ? r.stage2 : r), 'text/plain'));
-    addDl('03_cycloidal_disc_1.dxf', () => downloadBlob('03_cycloidal_disc_1.dxf', exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, false), 'text/plain'));
-    if (currentInp.dualDisc) addDl('04_cycloidal_disc_2.dxf', () => downloadBlob('04_cycloidal_disc_2.dxf', exportDiscDxf(currentInp, r.isTandem ? r.stage1 : r, true), 'text/plain'));
-    if (r.isTandem) {
-      addDl('13_stage2_disc_1.dxf', () => downloadBlob('13_stage2_disc_1.dxf', exportDiscDxf(r.inp2, r.stage2, false), 'text/plain'));
-      if (currentInp.stage2DualDisc) addDl('14_stage2_disc_2.dxf', () => downloadBlob('14_stage2_disc_2.dxf', exportDiscDxf(r.inp2, r.stage2, true), 'text/plain'));
-    }
-    addDl('01_housing_base.dxf', () => downloadBlob('01_housing_base.dxf', exportHousingBaseDxf(currentInp, r.isTandem ? r.stage1 : r), 'text/plain'));
-    addDl('08_housing_cover.dxf', () => downloadBlob('08_housing_cover.dxf', exportCoverDxf(currentInp, r.isTandem ? r.stage2 : r, r.commonHousingOuterR, r.commonBoltCircleR), 'text/plain'));
-    addDl('07_output_carrier.dxf', () => downloadBlob('07_output_carrier.dxf', exportCarrierDxf(r.isTandem ? r.inp2 : currentInp, r.isTandem ? r.stage2 : r), 'text/plain'));
   }
-  addDl('bom.csv', () => downloadBlob('bom.csv', exportBomCsv(r), 'text/csv'));
-  addDl('report.txt', () => downloadBlob('report.txt', r.report, 'text/plain'));
+  addDl('bom.csv', () => downloadBlob('bom.csv', () => exportBomCsv(r), 'text/csv', true));
+  addDl('report.txt', () => downloadBlob('report.txt', r.report, 'text/plain;charset=utf-8', true));
 }
 
 function drawStage2D(ctx, stageInp, stageRes, centerX, centerY, sc, phiCam, labelPrefix) {
@@ -841,6 +921,21 @@ function setupEvents() {
   });
 
   $('tandemMode').addEventListener('change', () => { toggleTandemFields(); recalculate(); });
+  $('useBearingRollers').addEventListener('change', e => {
+    if (e.target.checked) {
+      const zp = parseFloat($('pins').value) || 30;
+      const rw = parseFloat($('ringPitchRadius_mm').value) || 35;
+      const exc = parseFloat($('eccentricity_mm').value) || 1.0;
+      const k = parseInt($('toothDiff').value, 10) || 1;
+      const dr = parseFloat($('profileClearance_mm').value) ?? 0.05;
+      const fit = pickFittingRollerBearing(zp, rw, exc, k, dr);
+      if (fit) $('rollerBearingName').value = fit.designation;
+    }
+    recalculate();
+  });
+  $('btnAutoFix').addEventListener('click', runAutoFix);
+  $('btnGuardFix3d').addEventListener('click', runAutoFix);
+  $('btnGuardFix2d').addEventListener('click', runAutoFix);
 
   $('motorMountName').addEventListener('change', e => {
     $('inputShaftDia_mm').value = CATALOG.findMotorMount(e.target.value).shaftDia_mm;
@@ -877,16 +972,19 @@ function setupEvents() {
   });
 
   $('btnDownloadZip').addEventListener('click', () => {
+    if (currentGuard?.blocked) {
+      downloadBlob('blocked.zip', '', 'application/zip');
+      return;
+    }
     if (!currentAsm) recalculate();
-    const entries = buildFullPackageEntries(currentAsm);
-    const zipBytes = buildZip(entries);
+    if (currentGuard?.blocked || !currentAsm) return;
     const r = currentCalc.result;
     const slug =
       currentDrive === 'planetary' ? `cycloreducto_planet_${r.totalRatio.toFixed(1)}to1` :
       currentDrive === 'strainwave' ? `cycloreducto_strainwave_${r.totalRatio.toFixed(0)}to1` :
       r.isTandem ? `cycloreducto_tandem_${r.totalRatio.toFixed(0)}to1` :
       `cycloreducto_Zp${r.zp}_e${r.e}_Rw${r.rw}`;
-    downloadBlob(`${slug}.zip`, zipBytes, 'application/zip');
+    downloadBlob(`${slug}.zip`, () => buildZip(buildFullPackageEntries(currentAsm)), 'application/zip');
   });
 
   // 3D Toolbar
@@ -918,6 +1016,7 @@ function setupEvents() {
   $('btn3dIso').addEventListener('click', () => viewer3d?.setView('iso'));
   $('btn3dTop').addEventListener('click', () => viewer3d?.setView('top'));
   $('btn3dFront').addEventListener('click', () => viewer3d?.setView('front'));
+  $('btn3dProj').addEventListener('click', () => viewer3d?.setProjection(!viewer3d.isOrtho));
   $('btn3dPng').addEventListener('click', () => {
     if (!viewer3d) return;
     const a = document.createElement('a');

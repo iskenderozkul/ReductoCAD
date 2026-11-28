@@ -129,8 +129,10 @@ export function computeStrainWave(rawInp) {
   const rCircPitch = 0.5 * m * zc; // == r0 + m == r0 + w0
   const rWallOut = r0 - hf - 0.15;
   const rWallIn = Math.max(4.0, rWallOut - t);
-  const camMajorR = rWallIn - 1.8;
-  const camMinorR = Math.max(inp.inputShaftDia_mm * 0.5 + 1.5, camMajorR - 2.0 * w0);
+  const availRadial = Math.max(1.2, rWallIn - inp.inputShaftDia_mm * 0.5 - w0 - 2.2);
+  const ballR = Math.max(0.65, Math.min(1.25, availRadial * 0.18));
+  const camMajorR = Math.max(inp.inputShaftDia_mm * 0.5 + 1.4 + 2.0 * w0, rWallIn + w0 - 2.0 * ballR - 0.18);
+  const camMinorR = Math.max(inp.inputShaftDia_mm * 0.5 + 1.2, camMajorR - 2.0 * w0);
 
   // Analytical stresses
   const sigmaBend_MPa = (3.0 * discSteel.e_MPa * t * w0) / (r0 * r0);
@@ -227,7 +229,7 @@ export function computeStrainWave(rawInp) {
     totalRatio,
     shorteningRatio_K1: minorClr_mm,
     r0, rCircPitch, rWallOut, rWallIn,
-    camMajorR, camMinorR,
+    camMajorR, camMinorR, ballR,
     discSteel, shaftSteel, motorMount: mm,
     housingOuterR,
     commonHousingOuterR: housingOuterR,
@@ -274,7 +276,7 @@ export function buildStrainWaveAssembly(inp, r) {
     assembledOffset: { x: 0, y: 0, z: 0 },
     explodeZ: 0,
     animGroup: 2,
-    animMeta: { type: 'flexspline', zf: r.zf, w0: r.w0, zMin: r.flexZ0, zMax: r.flexZ1 },
+    animMeta: { type: 'flexspline', zf: r.zf, w0: r.w0, zMin: r.flexZ0, zMax: r.flexZ1, toothZ0: r.toothZ0 },
     faces: [],
     triangles: []
   };
@@ -349,8 +351,8 @@ export function buildStrainWaveAssembly(inp, r) {
     triangles: []
   };
   const nBalls = 18;
-  const ballMidRx = r.camMajorR + 0.85, ballMidRy = r.camMinorR + 0.85;
-  const ballR = Math.max(0.7, Math.min(1.4, (r.rWallIn - r.camMajorR) * 0.42));
+  const ballR = r.ballR || Math.max(0.7, Math.min(1.25, (r.rWallIn - r.camMajorR) * 0.42));
+  const ballMidRx = r.camMajorR + ballR + 0.08, ballMidRy = r.camMinorR + ballR + 0.08;
   const zb0 = r.toothZ0 + 0.8, zb1 = r.flexZ1 - 0.8;
   const protoBall = { faces: [], triangles: [] };
   addPrism(protoBall, { outer: circle2D(0, 0, ballR, 14, true), holes: [] }, 0, zb1 - zb0);
@@ -537,8 +539,8 @@ export function drawStrainWave2D(ctx, inp, r, w, h, phi, zoom, pan, opts) {
     ctx.stroke();
 
     const nBalls = 18;
-    const brx = r.camMajorR + 0.85, bry = r.camMinorR + 0.85;
-    const ballR = Math.max(0.7, Math.min(1.4, (r.rWallIn - r.camMajorR) * 0.42));
+    const ballR = r.ballR || Math.max(0.7, Math.min(1.25, (r.rWallIn - r.camMajorR) * 0.42));
+    const brx = r.camMajorR + ballR + 0.08, bry = r.camMinorR + ballR + 0.08;
     ctx.fillStyle = '#64748b';
     for (let bIdx = 0; bIdx < nBalls; bIdx++) {
       const a = (2.0 * Math.PI * bIdx) / nBalls + 0.5 * phi;

@@ -2,6 +2,13 @@
 // Author: Dr. Iskender OZKUL (2026)
 
 import { DISCLAIMER_SHORT_TR } from './engine.js';
+import {
+  exportCadGuideTxt,
+  exportFreeCadScript,
+  exportFusion360Script,
+  exportSolidWorks2020Macro,
+  exportSolidWorksEquations
+} from './parametric_cad.js';
 
 function cross2(o, a, b) {
   return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
@@ -716,17 +723,27 @@ export function buildAssembly(inp, r) {
     parts.push(buildOutputCarrier(inp, r, st, 19.0, 4));
     parts.push(buildHousingCover(inp, r, r.housingOuterR, r.housingBoltCircleR, st.coverZ0, st.ringPinsZ1, st.housingTopZ, 34.0));
 
+    const makeBearingSub = (od, bore, z0, z1, segs, bearingAnimGroup) => {
+      const tmp = { faces: [], triangles: [] };
+      addPrism(tmp, { outer: circle2D(0, 0, od * 0.5, segs, true), holes: [circle2D(0, 0, bore * 0.5, segs, false)] }, 0, z1 - z0);
+      return { triangles: tmp.triangles, bearingAnimGroup, z0 };
+    };
+
     const pBearings = {
       fileSlug: '09_bearings', displayName: '09 Rulmanlar (Eksantrik & Cikis)',
       material: `${r.centerBearing.designation} + ${r.outputBearing.designation}`,
-      colorHex: 0x8c919b, opacity: 0.90, assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 27.0, animGroup: 0, faces: [], triangles: []
+      colorHex: 0x8c919b, opacity: 0.90, assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 27.0, animGroup: 0,
+      animMeta: { type: 'bearings_array' }, subParts: [], faces: [], triangles: []
     };
     addPrism(pBearings, { outer: circle2D(r.e, 0, r.centerBearing.od * 0.5, 48, true), holes: [circle2D(r.e, 0, r.centerBearing.bore * 0.5, 48, false)] }, st.disc1Z0, st.disc1Z1);
+    pBearings.subParts.push(makeBearingSub(r.centerBearing.od, r.centerBearing.bore, st.disc1Z0, st.disc1Z1, 48, 2));
     if (inp.dualDisc) {
       addPrism(pBearings, { outer: circle2D(-r.e, 0, r.centerBearing.od * 0.5, 48, true), holes: [circle2D(-r.e, 0, r.centerBearing.bore * 0.5, 48, false)] }, st.disc2Z0, st.disc2Z1);
+      pBearings.subParts.push(makeBearingSub(r.centerBearing.od, r.centerBearing.bore, st.disc2Z0, st.disc2Z1, 48, 3));
     }
     const obZ0 = st.coverZ0 + st.coverLipHeight;
     addPrism(pBearings, { outer: circle2D(0, 0, r.outputBearing.od * 0.5, 64, true), holes: [circle2D(0, 0, r.outputBearing.bore * 0.5, 64, false)] }, obZ0, obZ0 + r.outputBearing.width);
+    pBearings.subParts.push(makeBearingSub(r.outputBearing.od, r.outputBearing.bore, obZ0, obZ0 + r.outputBearing.width, 64, 0));
     parts.push(pBearings);
     return { input: inp, result: r, parts };
   }
@@ -753,19 +770,36 @@ export function buildAssembly(inp, r) {
   parts.push(buildOutputCarrier(inp2, r2, st2, 42.0, 8));
   parts.push(buildHousingCover(inp2, r2, r.commonHousingOuterR, r.commonBoltCircleR, st2.coverZ0, st2.ringPinsZ1, st2.housingTopZ, 56.0));
 
+  const makeBearingSubT = (od, bore, z0, z1, segs, bearingAnimGroup) => {
+    const tmp = { faces: [], triangles: [] };
+    addPrism(tmp, { outer: circle2D(0, 0, od * 0.5, segs, true), holes: [circle2D(0, 0, bore * 0.5, segs, false)] }, 0, z1 - z0);
+    return { triangles: tmp.triangles, bearingAnimGroup, z0 };
+  };
+
   const pBearings = {
     fileSlug: '09_bearings', displayName: '09 Tum Rulmanlar (K1+Ara+K2+Cikis)',
     material: `${r1.centerBearing.designation} + ${r.interstageBearing.designation} + ${r2.centerBearing.designation} + ${r2.outputBearing.designation}`,
-    colorHex: 0x8c919b, opacity: 0.90, assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 36.0, animGroup: 0, faces: [], triangles: []
+    colorHex: 0x8c919b, opacity: 0.90, assembledOffset: { x: 0, y: 0, z: 0 }, explodeZ: 36.0, animGroup: 0,
+    animMeta: { type: 'bearings_array' }, subParts: [], faces: [], triangles: []
   };
   addPrism(pBearings, { outer: circle2D(r1.e, 0, r1.centerBearing.od * 0.5, 48, true), holes: [circle2D(r1.e, 0, r1.centerBearing.bore * 0.5, 48, false)] }, st1.disc1Z0, st1.disc1Z1);
-  if (inp.dualDisc) addPrism(pBearings, { outer: circle2D(-r1.e, 0, r1.centerBearing.od * 0.5, 48, true), holes: [circle2D(-r1.e, 0, r1.centerBearing.bore * 0.5, 48, false)] }, st1.disc2Z0, st1.disc2Z1);
+  pBearings.subParts.push(makeBearingSubT(r1.centerBearing.od, r1.centerBearing.bore, st1.disc1Z0, st1.disc1Z1, 48, 2));
+  if (inp.dualDisc) {
+    addPrism(pBearings, { outer: circle2D(-r1.e, 0, r1.centerBearing.od * 0.5, 48, true), holes: [circle2D(-r1.e, 0, r1.centerBearing.bore * 0.5, 48, false)] }, st1.disc2Z0, st1.disc2Z1);
+    pBearings.subParts.push(makeBearingSubT(r1.centerBearing.od, r1.centerBearing.bore, st1.disc2Z0, st1.disc2Z1, 48, 3));
+  }
   const ibZ0 = st2.baseZ0 + 0.5;
   addPrism(pBearings, { outer: circle2D(0, 0, r.interstageBearing.od * 0.5, 56, true), holes: [circle2D(0, 0, r.interstageBearing.bore * 0.5, 56, false)] }, ibZ0, ibZ0 + r.interstageBearing.width);
+  pBearings.subParts.push(makeBearingSubT(r.interstageBearing.od, r.interstageBearing.bore, ibZ0, ibZ0 + r.interstageBearing.width, 56, 0));
   addPrism(pBearings, { outer: circle2D(r2.e, 0, r2.centerBearing.od * 0.5, 48, true), holes: [circle2D(r2.e, 0, r2.centerBearing.bore * 0.5, 48, false)] }, st2.disc1Z0, st2.disc1Z1);
-  if (inp.stage2DualDisc) addPrism(pBearings, { outer: circle2D(-r2.e, 0, r2.centerBearing.od * 0.5, 48, true), holes: [circle2D(-r2.e, 0, r2.centerBearing.bore * 0.5, 48, false)] }, st2.disc2Z0, st2.disc2Z1);
+  pBearings.subParts.push(makeBearingSubT(r2.centerBearing.od, r2.centerBearing.bore, st2.disc1Z0, st2.disc1Z1, 48, 6));
+  if (inp.stage2DualDisc) {
+    addPrism(pBearings, { outer: circle2D(-r2.e, 0, r2.centerBearing.od * 0.5, 48, true), holes: [circle2D(-r2.e, 0, r2.centerBearing.bore * 0.5, 48, false)] }, st2.disc2Z0, st2.disc2Z1);
+    pBearings.subParts.push(makeBearingSubT(r2.centerBearing.od, r2.centerBearing.bore, st2.disc2Z0, st2.disc2Z1, 48, 7));
+  }
   const obZ0 = st2.coverZ0 + st2.coverLipHeight;
   addPrism(pBearings, { outer: circle2D(0, 0, r2.outputBearing.od * 0.5, 64, true), holes: [circle2D(0, 0, r2.outputBearing.bore * 0.5, 64, false)] }, obZ0, obZ0 + r2.outputBearing.width);
+  pBearings.subParts.push(makeBearingSubT(r2.outputBearing.od, r2.outputBearing.bore, obZ0, obZ0 + r2.outputBearing.width, 64, 0));
   parts.push(pBearings);
 
   return { input: inp, result: r, parts };
@@ -920,16 +954,17 @@ function writeStepCore(fileName, prodId, prodName, partEntries) {
   add(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,#${appCtx})`);
   const prodCtx = add(`PRODUCT_CONTEXT('',#${appCtx},'mechanical')`);
   const prod = add(`PRODUCT('${prodId}','${prodName}','',(#${prodCtx}))`);
+  add(`PRODUCT_RELATED_PRODUCT_CATEGORY('part',$,(#${prod}))`);
   const pdForm = add(`PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE('','',#${prod},.NOT_KNOWN.)`);
   const pdCtx = add(`PRODUCT_DEFINITION_CONTEXT('part definition',#${appCtx},'design')`);
   const pd = add(`PRODUCT_DEFINITION('design','',#${pdForm},#${pdCtx})`);
   const pds = add(`PRODUCT_DEFINITION_SHAPE('','',#${pd})`);
 
-  const lenU = add('(LENGTH_UNIT()NAMED_UNIT(*)SI_UNIT(.MILLI.,.METRE.))');
-  const angU = add('(NAMED_UNIT(*)PLANE_ANGLE_UNIT()SI_UNIT($,.RADIAN.))');
-  const solU = add('(NAMED_UNIT(*)SI_UNIT($,.STERADIAN.)SOLID_ANGLE_UNIT())');
+  const lenU = add('( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT(.MILLI.,.METRE.) )');
+  const angU = add('( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) )');
+  const solU = add('( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() )');
   const unc = add(`UNCERTAINTY_MEASURE_WITH_UNIT(LENGTH_MEASURE(1.E-06),#${lenU},'distance_accuracy_value','confusion accuracy')`);
-  const geoCtx = add(`(GEOMETRIC_REPRESENTATION_CONTEXT(3)GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${unc}))GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lenU},#${angU},#${solU}))REPRESENTATION_CONTEXT('ID1','3D'))`);
+  const geoCtx = add(`( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNCERTAINTY_ASSIGNED_CONTEXT((#${unc})) GLOBAL_UNIT_ASSIGNED_CONTEXT((#${lenU},#${angU},#${solU})) REPRESENTATION_CONTEXT('ID1','3D') )`);
 
   const oPt = add("CARTESIAN_POINT('',(0.,0.,0.))");
   const zD = add("DIRECTION('',(0.,0.,1.))");
@@ -1005,7 +1040,7 @@ function writeStepCore(fileName, prodId, prodName, partEntries) {
       }
       if (faceIds.length === 0) continue;
       const cs = add(`CLOSED_SHELL('',(${faceIds.map(x => '#' + x).join(',')}))`);
-      const bodyName = shells.length > 1 ? `${part.fileSlug}_${shellIdx}` : part.fileSlug;
+      const bodyName = cleanAscii(shells.length > 1 ? `${part.fileSlug}_${shellIdx}` : part.fileSlug).replace(/[^A-Za-z0-9_-]/g, '_');
       allBrepIds.push(add(`MANIFOLD_SOLID_BREP('${bodyName}',#${cs})`));
     }
   }
@@ -1295,5 +1330,10 @@ export function buildFullPackageEntries(asm) {
   files.push({ name: 'report.txt', data: r.report });
   files.push({ name: 'bom.csv', data: exportBomCsv(r) });
   files.push({ name: 'design_params.json', data: exportDesignJson(inp, r) });
+  files.push({ name: 'parametric/solidworks_2020_parametric.bas', data: exportSolidWorks2020Macro(asm) });
+  files.push({ name: 'parametric/solidworks_equations.txt', data: exportSolidWorksEquations(asm) });
+  files.push({ name: 'parametric/fusion360_parametric.py', data: exportFusion360Script(asm) });
+  files.push({ name: 'parametric/freecad_parametric.py', data: exportFreeCadScript(asm) });
+  files.push({ name: 'parametric/CAD_PARAMETRIK_REHBER.txt', data: exportCadGuideTxt(asm) });
   return files;
 }

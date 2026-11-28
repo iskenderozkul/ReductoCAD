@@ -12,6 +12,18 @@ export const DISCLAIMER_TR =
 
 export const CATALOG = {
   ballBearings: [
+    // Miniature series for compact roller-pin & small NEMA designs
+    { designation: 'MR52-2RS', bore: 2, od: 5, width: 2.5, c_kN: 0.19, c0_kN: 0.06, series: 'MR' },
+    { designation: 'MR63-2RS', bore: 3, od: 6, width: 2.5, c_kN: 0.21, c0_kN: 0.07, series: 'MR' },
+    { designation: 'MR74-2RS', bore: 4, od: 7, width: 2.5, c_kN: 0.25, c0_kN: 0.09, series: 'MR' },
+    { designation: 'MR84-2RS', bore: 4, od: 8, width: 3.0, c_kN: 0.39, c0_kN: 0.14, series: 'MR' },
+    { designation: 'MR95-2RS', bore: 5, od: 9, width: 3.0, c_kN: 0.43, c0_kN: 0.17, series: 'MR' },
+    { designation: 'MR105-2RS', bore: 5, od: 10, width: 4.0, c_kN: 0.54, c0_kN: 0.22, series: 'MR' },
+    { designation: '623-2RS', bore: 3, od: 10, width: 4.0, c_kN: 0.63, c0_kN: 0.22, series: '62x' },
+    { designation: '624-2RS', bore: 4, od: 13, width: 5.0, c_kN: 1.30, c0_kN: 0.49, series: '62x' },
+    { designation: '625-2RS', bore: 5, od: 16, width: 5.0, c_kN: 1.73, c0_kN: 0.67, series: '62x' },
+    { designation: '626-2RS', bore: 6, od: 19, width: 6.0, c_kN: 2.34, c0_kN: 0.89, series: '62x' },
+
     { designation: '6700-2RS', bore: 10, od: 15, width: 4, c_kN: 0.85, c0_kN: 0.43, series: '67xx' },
     { designation: '6701-2RS', bore: 12, od: 18, width: 4, c_kN: 0.93, c0_kN: 0.53, series: '67xx' },
     { designation: '6702-2RS', bore: 15, od: 21, width: 4, c_kN: 0.94, c0_kN: 0.58, series: '67xx' },
@@ -84,7 +96,11 @@ export const CATALOG = {
   findBearing(name) {
     const exact = this.ballBearings.find(b => b.designation.toLowerCase() === String(name).toLowerCase());
     if (exact) return exact;
-    return this.ballBearings.find(b => b.designation.toLowerCase().startsWith(String(name).toLowerCase())) || this.ballBearings[11];
+    return (
+      this.ballBearings.find(b => b.designation.toLowerCase().startsWith(String(name).toLowerCase())) ||
+      this.ballBearings.find(b => b.designation === '6802-2RS') ||
+      this.ballBearings[0]
+    );
   },
 
   findMotorMount(name) {
@@ -472,6 +488,44 @@ function verifyKinematics(inp, r) {
     r.outputPinMinClearance_mm >= -0.005;
 }
 
+export function computeMaxRollerRadius(zp, rw, e, k = 1) {
+  const safeZp = Math.max(6, Math.round(zp));
+  const safeK = Math.min(2, Math.max(1, Math.round(k)));
+  const lobes = safeZp - safeK;
+  const freq = safeZp / safeK;
+  let maxK = 0.0;
+  const samples = safeK === 1 ? 72 : 360;
+  const span = safeK === 1 ? (2.0 * Math.PI) / Math.max(1, lobes) : 2.0 * Math.PI;
+  for (let i = 0; i < samples; i++) {
+    const t = (span * i) / samples;
+    const ct = Math.cos(t), st = Math.sin(t);
+    const cz = Math.cos(freq * t), sz = Math.sin(freq * t);
+    const dx = -rw * st + e * freq * sz;
+    const dy = rw * ct - e * freq * cz;
+    const ddx = -rw * ct + e * freq * freq * cz;
+    const ddy = -rw * st + e * freq * freq * sz;
+    const norm2 = Math.max(dx * dx + dy * dy, 1e-18);
+    const kap = (dx * ddy - dy * ddx) / Math.pow(norm2, 1.5);
+    if (kap > maxK) maxK = kap;
+  }
+  return maxK > 1e-6 ? 1.0 / maxK : rw;
+}
+
+export function pickFittingRollerBearing(zp, rw, e, k = 1, dr = 0.05) {
+  const safeZp = Math.max(6, Math.round(zp));
+  const safeK = Math.min(2, Math.max(1, Math.round(k)));
+  const chord = 2.0 * rw * Math.sin(Math.PI / safeZp);
+  const maxR = computeMaxRollerRadius(safeZp, rw, e, safeK) * 0.96;
+  const maxOdByChord = chord - 0.8;
+  const maxOdByUndercut = 2.0 * Math.max(0.5, maxR - dr);
+  const maxOd = Math.min(maxOdByChord, maxOdByUndercut);
+  return (
+    CATALOG.ballBearings
+      .filter(b => b.od <= maxOd)
+      .sort((a, b) => b.od - a.od)[0] || null
+  );
+}
+
 export function autoSelectBearings(inp) {
   const e = Math.max(0.2, inp.eccentricity_mm);
   const zp = Math.max(6, Math.round(inp.pins));
@@ -479,10 +533,7 @@ export function autoSelectBearings(inp) {
   const rw = Math.max((e * zp) / td + 1.0, inp.ringPitchRadius_mm);
 
   if (inp.useBearingRollers) {
-    const chord = 2.0 * rw * Math.sin(Math.PI / zp);
-    const roller = CATALOG.ballBearings
-      .filter(b => b.od + 1.5 <= chord && b.width <= inp.discWidth_mm + 0.1)
-      .sort((a, b) => b.od - a.od)[0];
+    const roller = pickFittingRollerBearing(zp, rw, e, td, inp.profileClearance_mm ?? 0.05);
     if (roller) inp.rollerBearingName = roller.designation;
   }
 
@@ -571,6 +622,7 @@ function computeStageCore(inp, stageLabel, checkCamWall = true) {
   const r = {
     zp, zc, toothDiff: td, stageRatio, rw, e, rp, dr, contactWidth,
     shorteningRatio_K1, ren, maxAllowedRollerRadius: prof.maxAllowedRollerRadius,
+    anyGap: !!prof.anyGap, pinChord_mm: pinChord,
     profileX: prof.profX, profileY: prof.profY, profileR: prof.profR,
     disc2ProfileX, disc2ProfileY,
     tipRadius, rootRadius, minCurvRadius, boreRadius,
@@ -934,4 +986,286 @@ export function computeDesign(rawInp) {
   ].join('\n');
 
   return { input: inp, result: r };
+}
+
+export function evaluateGeometryGuard(driveType, rawInp, r) {
+  const errors = [];
+  const warnings = [];
+  const inp = rawInp || {};
+
+  if (driveType === 'planetary') {
+    if (!Number.isFinite(r.m) || r.m < 0.4 || r.zs < 10 || r.zp < 10) {
+      errors.push('Gecersiz dis sayisi veya modul (Zs >= 10, Zp >= 10, m >= 0.4 mm olmali).');
+    }
+    if ((r.zs + r.zr) % r.np !== 0) {
+      errors.push(`Planet montaj faz kosulu saglanmiyor: (Zs+Zr)=${r.zs + r.zr}, Np=${r.np}'e tam bolunmuyor.`);
+    }
+    const adjClear = 2.0 * r.orbitR * Math.sin(Math.PI / r.np) - 2.0 * r.raP;
+    if (adjClear < 0.4) {
+      errors.push(`Komsu planet disliler birbirine carpiyor (bosluk=${adjClear.toFixed(2)} mm < 0.40 mm).`);
+    }
+    if ((Number(inp.inputShaftDia_mm) || 0) * 0.5 >= r.rpS - 1.35 * r.m - 0.6) {
+      errors.push(`Oversize giris mili (Ø${inp.inputShaftDia_mm} mm) gunes disli dis dibini deliyor.`);
+    }
+    if (r.planetPinR * 2.0 >= (r.rpP - 1.25 * r.m) * 1.45) {
+      errors.push('Planet tasiyici pimi planet disli et payina sigmiyor.');
+    }
+    return { blocked: errors.length > 0, errors, warnings };
+  }
+
+  if (driveType === 'strainwave') {
+    if (r.zf % 2 !== 0 || r.zf < 40) {
+      errors.push('Esnek dis sayisi Zf >= 40 ve cift sayi olmalidir.');
+    }
+    const shaftR = (Number(inp.inputShaftDia_mm) || 0) * 0.5;
+    if (
+      r.rWallIn <= shaftR + 4.2 ||
+      r.camMinorR <= shaftR + 0.8 ||
+      r.camMajorR + 2.0 * (r.ballR || 0.7) > r.rWallIn + r.w0 + 0.05
+    ) {
+      errors.push(`Oversize giris mili (Ø${inp.inputShaftDia_mm} mm) veya kucuk kap ic capi (rWallIn=${r.rWallIn.toFixed(1)} mm): dalga ureteci sigmiyor.`);
+    }
+    const minorClr = 2.0 * r.w0 - (r.ha + r.hf);
+    if (minorClr < 0.04) {
+      errors.push(`Kisa eksende disler ayrilamiyor (bosluk=${minorClr.toFixed(3)} mm < 0.04 mm).`);
+    }
+    if (r.toothW >= r.cupL - 4.0) {
+      errors.push(`Disli yuz genisligi (${r.toothW} mm) kap boyuna (${r.cupL} mm) gore cok buyuk.`);
+    }
+    return { blocked: errors.length > 0, errors, warnings };
+  }
+
+  // Cycloidal (Single or Tandem)
+  const validateStage = (s, sInp, label, checkCam) => {
+    const pfx = label ? `${label} ` : '';
+    if (!Number.isFinite(s.rw) || s.rw < 10 || s.e < 0.2 || s.zp < 6) {
+      errors.push(`${pfx}Temel sikloid parametreleri gecersiz (Rw >= 10 mm, e >= 0.2 mm, Zp >= 6).`);
+      return;
+    }
+    if (s.shorteningRatio_K1 >= 0.94) {
+      errors.push(`${pfx}Kisaltma orani K1=${s.shorteningRatio_K1.toFixed(3)} >= 0.94: sikloid lob profili kendi uzerine katlaniyor (Rw artirin veya e dusurun).`);
+    }
+    if (s.pinChordGap_mm < 0.6) {
+      errors.push(`${pfx}Oversize sabit pim/rulman: cevredeki sabit pimler ust uste biniyor (bosluk=${s.pinChordGap_mm.toFixed(2)} mm < 0.60 mm).`);
+    }
+    if (s.rp + s.dr >= s.maxAllowedRollerRadius * 0.985) {
+      errors.push(`${pfx}Alttan kesme (Undercut): r_pim+dr=${(s.rp + s.dr).toFixed(2)} mm >= max izin verilen ${(s.maxAllowedRollerRadius * 0.985).toFixed(2)} mm.`);
+    }
+    if (s.boreRadius >= s.rootRadius - 1.5) {
+      errors.push(`${pfx}Oversize merkez rulman: rulman dis capi (Ø${(2 * s.boreRadius).toFixed(1)} mm) dis dibine tasip disi kesiyor.`);
+    }
+    if (s.innerWeb_mm < 0.6) {
+      errors.push(`${pfx}Cikis delikleri merkez rulman yatagini kesiyor (ic et=${s.innerWeb_mm.toFixed(2)} mm < 0.60 mm).`);
+    }
+    if (s.outerWeb_mm < 0.6) {
+      errors.push(`${pfx}Cikis delikleri sikloid dis profilini delip disari tasiyor (dis et=${s.outerWeb_mm.toFixed(2)} mm < 0.60 mm).`);
+    }
+    if (s.adjacentHoleWeb_mm < 0.6) {
+      errors.push(`${pfx}Komsu cikis delikleri birbirini kesiyor (ara et=${s.adjacentHoleWeb_mm.toFixed(2)} mm < 0.60 mm).`);
+    }
+    if (checkCam && s.camMinWall_mm < 0.4) {
+      errors.push(`${pfx}Eksantrik kam duvar kalinligi yetersiz (${s.camMinWall_mm.toFixed(2)} mm < 0.40 mm): giris mili kam capini deliyor.`);
+    }
+    if (
+      s.disc1MinPinClearance_mm < -0.02 ||
+      (sInp.dualDisc && s.disc2MinPinClearance_mm < -0.02) ||
+      s.outputPinMinClearance_mm < -0.02
+    ) {
+      errors.push(`${pfx}360° kinematik cakisma tespit edildi: hareket sirasinda parcalar birbirine carpiyor.`);
+    }
+    if (s.profileX.length < 24 || s.anyGap) {
+      errors.push(`${pfx}Sikloid zarf egrisi kapatilamadi; k ve Zp degerlerini kontrol edin.`);
+    }
+    if (s.housingOuterR <= s.rw + s.rp + 2.0) {
+      errors.push(`${pfx}Kasa dis duvar payi sabit pim ceplerini kurtarmiyor.`);
+    }
+  };
+
+  if (r.isTandem) {
+    validateStage(r.stage1, inp, '[K1]', true);
+    validateStage(r.stage2, r.inp2, '[K2]', false);
+  } else {
+    validateStage(r, inp, '', true);
+  }
+  return { blocked: errors.length > 0, errors, warnings };
+}
+
+export function autoFixGeometry(driveType, rawInp) {
+  const inp = { ...rawInp };
+
+  if (driveType === 'planetary') {
+    inp.np = Math.max(2, Math.min(6, Math.round(Number(inp.np) || 3)));
+    inp.zp = Math.max(12, Math.round(Number(inp.zp) || 27));
+    let zs = Math.max(12, Math.round(Number(inp.zs) || 18));
+    // Find nearest zs satisfying (zs + zs + 2*zp) % np === 0 and adjClear >= 0.6
+    let found = false;
+    for (let delta = 0; delta <= 40; delta++) {
+      for (const cand of delta === 0 ? [zs] : [zs + delta, zs - delta]) {
+        if (cand < 12) continue;
+        const zr = cand + 2 * inp.zp;
+        if ((cand + zr) % inp.np !== 0) continue;
+        const m = Math.max(0.5, Number(inp.module_mm) || 1.25);
+        const orbitR = 0.5 * m * (cand + inp.zp);
+        const raP = 0.5 * m * inp.zp + 0.95 * m;
+        if (2.0 * orbitR * Math.sin(Math.PI / inp.np) - 2.0 * raP >= 0.6) {
+          zs = cand;
+          found = true;
+          break;
+        }
+      }
+      if (found) break;
+    }
+    if (!found) {
+      inp.np = 3;
+      zs = Math.max(12, Math.round(zs / 3) * 3);
+    }
+    inp.zs = zs;
+    const m = Math.max(0.5, Number(inp.module_mm) || 1.25);
+    const maxShaft = Math.floor((0.5 * m * zs - 1.35 * m - 1.2) * 2 * 10) / 10;
+    if (inp.inputShaftDia_mm > maxShaft) inp.inputShaftDia_mm = Math.max(3.0, maxShaft);
+    return inp;
+  }
+
+  if (driveType === 'strainwave') {
+    let zf = Math.max(40, Math.round(Number(inp.zf) || 100));
+    if (zf % 2 !== 0) zf += 1;
+    inp.zf = zf;
+    inp.cupLength_mm = Math.max(18, Number(inp.cupLength_mm) || 28);
+    inp.toothWidth_mm = Math.max(4, Math.min(inp.cupLength_mm - 6, Number(inp.toothWidth_mm) || 8.5));
+    const m = Math.max(0.25, Number(inp.module_mm) || 0.5);
+    const minWallInReq = (Number(inp.inputShaftDia_mm) || 5) * 0.5 + 5.2 + 2.0 * m;
+    const r0 = 0.5 * m * zf;
+    if (r0 - 0.46 * m - 0.15 - (Number(inp.wallThickness_mm) || 0.65) <= minWallInReq) {
+      const neededR0 = minWallInReq + (Number(inp.wallThickness_mm) || 0.65) + 0.46 * m + 1.5;
+      inp.module_mm = Math.ceil(((2 * neededR0) / zf) * 20) / 20;
+    }
+    return inp;
+  }
+
+  // Cycloidal Auto-Fix
+  const repairStage = st => {
+    st.zp = Math.max(6, Math.round(st.zp));
+    st.k = Math.min(2, Math.max(1, Math.round(st.k)));
+    st.e = Math.max(0.25, st.e);
+    st.dr = Math.max(0.0, st.dr);
+
+    // 1. Keep K1 <= 0.85
+    const minRwK1 = Math.ceil(((st.e * st.zp) / (st.k * 0.82)) * 2) / 2;
+    if (st.rw < minRwK1) st.rw = minRwK1;
+
+    // 2. Keep adjacent ring pins/rollers from overlapping + prevent undercut
+    if (st.useRollers) {
+      let rb = pickFittingRollerBearing(st.zp, st.rw, st.e, st.k, st.dr);
+      if (!rb) {
+        rb = CATALOG.findBearing('MR52-2RS');
+        const minChordNeeded = rb.od + 0.9;
+        const minRwChord = Math.ceil((minChordNeeded / (2 * Math.sin(Math.PI / st.zp))) * 2) / 2;
+        st.rw = Math.max(st.rw, minRwChord);
+        const testMaxR = computeMaxRollerRadius(st.zp, st.rw, st.e, st.k) * 0.95;
+        if (rb.od * 0.5 + st.dr >= testMaxR) {
+          st.rw = Math.ceil((st.rw * ((rb.od * 0.5 + st.dr + 0.3) / Math.max(0.2, testMaxR))) * 2) / 2;
+        }
+      }
+      st.rollerBearingName = rb.designation;
+      st.pinDia = rb.od;
+    } else {
+      const chord = 2.0 * st.rw * Math.sin(Math.PI / st.zp);
+      const maxR = computeMaxRollerRadius(st.zp, st.rw, st.e, st.k) * 0.92;
+      const maxPinD = Math.max(2.0, Math.min(chord - 0.9, 2.0 * (maxR - st.dr)));
+      if (st.pinDia > maxPinD) st.pinDia = Math.max(2.0, Math.floor(maxPinD * 2) / 2);
+      if (chord - st.pinDia < 0.8) {
+        st.rw = Math.ceil(((st.pinDia + 1.0) / (2 * Math.sin(Math.PI / st.zp))) * 2) / 2;
+      }
+    }
+
+    // 3. Center bearing clearance vs input shaft + e and disc root
+    const rp = st.pinDia * 0.5;
+    const rootApprox = st.rw - st.e - rp;
+    const minBore = st.shaftDia + 2 * st.e + 2.0;
+    const maxOd = Math.max(10.0, 2.0 * (rootApprox - 6.0));
+    let cb = CATALOG.findBearing(st.centerBearingName);
+    if (cb.bore < minBore || cb.od > maxOd) {
+      const fitC = CATALOG.ballBearings
+        .filter(b => b.bore >= minBore && b.od <= maxOd)
+        .sort((a, b) => a.od - b.od)[0];
+      if (fitC) cb = fitC;
+      else {
+        const minRootNeeded = cb.od * 0.5 + 8.0;
+        st.rw = Math.max(st.rw, Math.ceil((minRootNeeded + st.e + rp) * 2) / 2);
+      }
+      st.centerBearingName = cb.designation;
+    }
+
+    // 4. Output pin count/size & pitch placement inside [boreR, rootR]
+    const boreR = cb.od * 0.5;
+    const rootFinal = Math.max(boreR + 8.0, st.rw - st.e - rp - 0.5);
+    const radialSpan = rootFinal - boreR - 3.6;
+    const maxHoleD = Math.max(3.0, radialSpan * 0.72);
+    const maxPinDOut = Math.max(2.0, Math.floor((maxHoleD - 2 * st.e - 2 * st.outClr) * 2) / 2);
+    if (st.outPinDia > maxPinDOut) st.outPinDia = maxPinDOut;
+    const outHoleD = st.outPinDia + 2 * st.e + 2 * st.outClr;
+    const midR = Math.round(((boreR + rootFinal) * 0.5) * 10) / 10;
+    st.outPitchR = midR;
+    const maxNout = Math.max(3, Math.floor(Math.PI / Math.asin(Math.min(0.95, (outHoleD + 2.0) / (2.0 * midR)))));
+    if (st.outPinCount > maxNout) st.outPinCount = maxNout;
+    return st;
+  };
+
+  const s1 = repairStage({
+    zp: Number(inp.pins) || 30,
+    k: Number(inp.toothDiff) || 1,
+    rw: Number(inp.ringPitchRadius_mm) || 35,
+    e: Number(inp.eccentricity_mm) || 1.0,
+    useRollers: !!inp.useBearingRollers,
+    pinDia: Number(inp.ringPinDia_mm) || 5.0,
+    dr: Number(inp.profileClearance_mm) ?? 0.05,
+    rollerBearingName: inp.rollerBearingName,
+    centerBearingName: inp.centerBearingName,
+    shaftDia: Number(inp.inputShaftDia_mm) || 5.0,
+    outPinCount: Number(inp.outputPinCount) || 6,
+    outPinDia: Number(inp.outputPinDia_mm) || 8.0,
+    outPitchR: Number(inp.outputPitchRadius_mm) || 22.0,
+    outClr: Number(inp.outputHoleClearance_mm) ?? 0.05
+  });
+  inp.pins = s1.zp;
+  inp.toothDiff = s1.k;
+  inp.ringPitchRadius_mm = s1.rw;
+  inp.eccentricity_mm = s1.e;
+  inp.ringPinDia_mm = s1.pinDia;
+  inp.rollerBearingName = s1.rollerBearingName;
+  inp.centerBearingName = s1.centerBearingName;
+  inp.outputPinCount = s1.outPinCount;
+  inp.outputPinDia_mm = s1.outPinDia;
+  inp.outputPitchRadius_mm = s1.outPitchR;
+
+  if (inp.tandemMode) {
+    const interB = CATALOG.findBearing(inp.interstageBearingName);
+    const s2 = repairStage({
+      zp: Number(inp.stage2Pins) || 16,
+      k: Number(inp.stage2ToothDiff) || 1,
+      rw: Number(inp.stage2Rw) || 48,
+      e: Number(inp.stage2Ecc) || 1.5,
+      useRollers: false,
+      pinDia: Number(inp.stage2RingPinDia) || 8.0,
+      dr: Number(inp.profileClearance_mm) ?? 0.05,
+      rollerBearingName: inp.rollerBearingName,
+      centerBearingName: inp.stage2CenterBearingName,
+      shaftDia: interB.bore,
+      outPinCount: Number(inp.stage2OutPinCount) || 6,
+      outPinDia: Number(inp.stage2OutPinDia) || 10.0,
+      outPitchR: Number(inp.stage2OutPitchR) || 29.0,
+      outClr: Number(inp.outputHoleClearance_mm) ?? 0.05
+    });
+    inp.stage2Pins = s2.zp;
+    inp.stage2ToothDiff = s2.k;
+    inp.stage2Rw = s2.rw;
+    inp.stage2Ecc = s2.e;
+    inp.stage2RingPinDia = s2.pinDia;
+    inp.stage2CenterBearingName = s2.centerBearingName;
+    inp.stage2OutPinCount = s2.outPinCount;
+    inp.stage2OutPinDia = s2.outPinDia;
+    inp.stage2OutPitchR = s2.outPitchR;
+  }
+
+  return inp;
 }

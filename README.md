@@ -84,14 +84,18 @@ Sol taraftaki **5 sekmeden** tüm parametreleri ayarlayın:
 - **Tandem Görünümü:** Tandem modunda `Yan Yana (1+2)`, `Kademe 1` veya `Kademe 2` arasında anlık geçiş yapabilirsiniz (ayrıca fare tekerleği ile yakınlaştırma ve sürükleyerek kaydırma desteklidir).
 
 ### 3. 3B Tam Montaj, Canlı Animasyon, Parça Kontrolü ve Ölçü Alma
-- **Açık / Koyu Mühendislik Teması:** Varsayılan yüksek kontrastlı **Açık Mühendislik CAD Teması**, stüdyo aydınlatması ve net **CAD Kenar Çizgileri (`Kenarlar`)** ile tüm loblar, pimler ve kasa detayları kolayca görülür (üst çubuktan `Koyu Tema / Açık Tema` geçişi yapılabilir).
-- **Canlı 3B Animasyon (`▶ 3B Oynat`):** Giriş mili, Kademe 1 diskleri, ara kademe mili, Kademe 2 diskleri ve nihai çıkış taşıyıcıyı gerçek kinematik oranlarıyla canlı çalıştırın; `-5° / +5°` tek adım, `⟲ 0°`, `0.1x–4.0x` hız, `CCW/CW` yön ve `0°–1080°` açı kaydırıcısını kullanın (animasyon başlatıldığında kasa kapalıysa iç mekanizmayı göstermek için kasa otomatik şeffaflaşır).
-- **Parça Sakla / İzole Et / Şeffaf Yap:** 3B sahneden veya sağdaki parça listesinden seçtiğiniz parçayı **`Sakla / Göster`**, **`İzole Et`**, **`Şeffaf Yap` (`100%–12%` opaklık)** veya **`Kasa Şeffaf`** kontrolleriyle inceleyin.
-- **3B Ölçü Alma (`📏 Ölçü Al`):** Köşe yakalama (`Kose Yakala`) desteğiyle 3B model üzerinde seçtiğiniz iki nokta arasındaki gerçek mesafeyi (`mm`) ve `ΔX / ΔY / ΔZ` bileşenlerini ekranda etiketli olarak ölçün.
-- **Patlatma (`0–100%`):** Tüm tek veya tandem parçaları eksenel olarak ayırın.
+- **Açık / Koyu Mühendislik Teması & Ortografik Temas Kontrolü:** Varsayılan yüksek kontrastlı **Açık Mühendislik CAD Teması**, net **CAD Kenar Çizgileri (`Kenarlar`)** ve `Ustten / Onden / Ortografik` kamera modu sayesinde perspektif derinlik yanılsaması olmadan disk loblarının pimlerle gerçek `0.05 mm` temas boşluğunu doğrulayabilirsiniz.
+- **Akıllı Oversize / Geometri Koruma Sistemi:** Kendini kesen profil (`K1 >= 0.94`), üst üste binen pim/rulmanlar (`MR52–626` minyatür rulmanlar dahil otomatik seçim), alttan kesme (*undercut*) veya yetersiz çıkış/kam et kalınlığı girildiğinde bozuk 3B üretim ve CAD dışa aktarımı otomatik durdurulur; tek tıkla **`⚡ Guvenli Olculere Otomatik Duzelt`** önerisi sunulur.
+- **Görsel Parametre Rehberi:** Kenar çubuğu sekmelerinin altında `Rw, e, Zp, Zc, t, Spacer, N_out, R_out, D_delik` gibi kritik ölçüleri teknik çizimle açıklayan gömülü SVG şemaları yer alır.
+- **Canlı 3B Animasyon (`▶ 3B Oynat`):** Giriş eksantrik mili, Kademe 1 diskleri **+ eksantrik rulmanları**, ara kademe mili, Kademe 2 diskleri ve çıkış taşıyıcı gerçek kinematik oranlarıyla senkronize döner.
+- **Parça Sakla / İzole Et / Şeffaf Yap & 3B Ölçü Alma (`📏 Ölçü Al`):** Köşe yakalama (*snap*) ve parça bazlı opaklık kontrolü.
 
-### 4. Üretim Dosyalarını Dışa Aktarma ve CLI Doğrulama
-Web'de **"TUM PAKETI INDIR (.ZIP)"** veya masaüstünde **"DISA AKTAR"** ile `stl/`, `step/`, `dxf/`, `report.txt`, `bom.csv` ve `design_params.json` çıktılarının tamamı üretilir.
+### 4. SolidWorks 2020+, Autodesk Fusion 360, FreeCAD ve STEP AP214 Çıktıları
+- **SolidWorks 2020+ (2020–2026):** Evrensel `ISO-10303-21 STEP AP214` (`.step` tekil ve tam montaj) ile doğrudan açılabilir; ayrıca indirme paketindeki `parametric/solidworks_2020_parametric.bas` VBA makrosu (`Tools → Macro → Run`) ve `solidworks_equations.txt` (`Tools → Equations → Import`) sayesinde SolidWorks içinde **Global Variables, Spline ve Extrude unsur ağacına sahip yerel düzenlenebilir `.SLDPRT`** oluşturabilirsiniz.
+- **Autodesk Fusion 360:** `parametric/fusion360_parametric.py` betiği (*Utilities → Scripts and Add-Ins → Run*) ile tüm ölçüler **User Parameters** ve düzenlenebilir **Timeline / Sketch** olarak Fusion 360 içine aktarılır.
+- **FreeCAD & 2B/3B:** `parametric/freecad_parametric.py`, watertight `.stl`, çok katmanlı AutoCAD R12 `.dxf`, `bom.csv`, `report.txt` ve `design_params.json`.
+
+Web'de **"TUM PAKETI INDIR (.ZIP: STEP+SW2020+FUSION+STL+DXF)"** veya masaüstünde **"DISA AKTAR"** ile tüm üretim paketini tek tıkla alabilirsiniz.
 
 ```powershell
 # Tüm presetlerde (Tandem dahil) kinematik, watertight STL ve STEP AP214 doğrulamasını çalıştır

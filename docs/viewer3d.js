@@ -18,8 +18,13 @@ export class Viewer3D {
     this.container = container;
     this.measureLayer = measureLayer;
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 5000);
-    this.camera.up.set(0, 0, 1);
+    this.perspCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 5000);
+    this.perspCamera.up.set(0, 0, 1);
+    this.orthoCamera = new THREE.OrthographicCamera(-60, 60, 60, -60, -2000, 5000);
+    this.orthoCamera.up.set(0, 0, 1);
+    this.isOrtho = false;
+    this.orthoHalfH = 70;
+    this.camera = this.perspCamera;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -157,11 +162,51 @@ export class Viewer3D {
     this._applyHighlight();
   }
 
+  _updateOrthoFrustum() {
+    const w = Math.max(10, this.container.clientWidth);
+    const h = Math.max(10, this.container.clientHeight);
+    const asp = w / h;
+    this.orthoCamera.left = -this.orthoHalfH * asp;
+    this.orthoCamera.right = this.orthoHalfH * asp;
+    this.orthoCamera.top = this.orthoHalfH;
+    this.orthoCamera.bottom = -this.orthoHalfH;
+    this.orthoCamera.updateProjectionMatrix();
+  }
+
+  setProjection(ortho) {
+    const next = !!ortho;
+    if (this.isOrtho === next) return;
+    const prevCam = this.camera;
+    const dist = Math.max(10, prevCam.position.distanceTo(this.controls.target));
+    this.isOrtho = next;
+    if (this.isOrtho) {
+      this.orthoHalfH = dist * Math.tan((42 * Math.PI) / 360);
+      this.orthoCamera.position.copy(prevCam.position);
+      this.orthoCamera.up.set(0, 0, 1);
+      this.orthoCamera.zoom = 1;
+      this._updateOrthoFrustum();
+      this.camera = this.orthoCamera;
+    } else {
+      const targetDist = Math.max(20, (this.orthoHalfH / Math.max(0.2, this.orthoCamera.zoom)) / Math.tan((42 * Math.PI) / 360));
+      const dir = new THREE.Vector3().subVectors(prevCam.position, this.controls.target);
+      if (dir.lengthSq() < 1e-6) dir.set(0.72, -0.72, 0.65);
+      dir.normalize();
+      this.perspCamera.position.copy(this.controls.target).addScaledVector(dir, targetDist);
+      this.perspCamera.up.set(0, 0, 1);
+      this.perspCamera.updateProjectionMatrix();
+      this.camera = this.perspCamera;
+    }
+    this.controls.object = this.camera;
+    this.controls.update();
+    this.onStateChange?.();
+  }
+
   resize() {
     const w = Math.max(10, this.container.clientWidth);
     const h = Math.max(10, this.container.clientHeight);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    this.perspCamera.aspect = w / h;
+    this.perspCamera.updateProjectionMatrix();
+    this._updateOrthoFrustum();
     this.renderer.setSize(w, h, false);
   }
 
@@ -204,20 +249,25 @@ export class Viewer3D {
     const sin2A = new Float32Array(count);
     const baseZ = new Float32Array(count);
     const eta = new Float32Array(count);
-    const zSpan = Math.max(1e-3, meta.zMax - meta.zMin);
+    const toothZ0 = meta.toothZ0 ?? meta.zMax;
+    const skirtSpan = Math.max(1e-3, toothZ0 - meta.zMin);
 
     for (let i = 0; i < count; i++) {
       const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
       const r = Math.hypot(x, y);
       const ang = Math.atan2(y, x);
-      const u = Math.max(0, Math.min(1, (z - meta.zMin) / zSpan));
       baseR[i] = r;
       cosA[i] = Math.cos(ang);
       sinA[i] = Math.sin(ang);
       cos2A[i] = Math.cos(2.0 * ang);
       sin2A[i] = Math.sin(2.0 * ang);
       baseZ[i] = z;
-      eta[i] = u <= 0.12 ? 0 : Math.pow((u - 0.12) / 0.88, 1.35);
+      if (z >= toothZ0 - 0.05) {
+        eta[i] = 1.0;
+      } else {
+        const u = Math.max(0, Math.min(1, (z - meta.zMin) / skirtSpan));
+        eta[i] = u <= 0.14 ? 0 : Math.pow((u - 0.14) / 0.86, 1.35);
+      }
     }
     return { count, baseR, cosA, sinA, cos2A, sin2A, baseZ, eta, w0: meta.w0, zf: meta.zf };
   }
@@ -525,15 +575,30 @@ export class Viewer3D {
         const dist = Math.max(25, sphere.radius * 2.55);
         this.controls.target.copy(center);
         this.camera.position.copy(center).addScaledVector(dir, dist);
+        if (this.isOrtho) {
+          this.orthoHalfH = Math.max(15, sphere.radius * 1.25);
+          this.orthoCamera.zoom = 1;
+          this._updateOrthoFrustum();
+        }
         this.controls.update();
+        this.onStateChange?.();
         return;
       }
     }
+    if (preset === 'top' || preset === 'front') {
+      this.setProjection(true);
+      this.orthoHalfH = this.radius * 1.28;
+      this.orthoCamera.zoom = 1;
+      this._updateOrthoFrustum();
+    } else if (preset === 'iso') {
+      this.setProjection(false);
+    }
     this.controls.target.set(0, 0, zMid);
-    if (preset === 'top') this.camera.position.set(0.01, 0.01, zMid + d);
-    else if (preset === 'front') this.camera.position.set(d, 0.01, zMid + d * 0.08);
+    if (preset === 'top') this.camera.position.set(0.001, 0.001, zMid + d);
+    else if (preset === 'front') this.camera.position.set(d, 0.001, zMid);
     else this.camera.position.set(d * 0.72, -d * 0.72, zMid + d * 0.65);
     this.controls.update();
+    this.onStateChange?.();
   }
 
   capturePng() {
@@ -949,6 +1014,30 @@ export class Viewer3D {
     for (const e of this.partEntries) {
       const part = e.part;
       const ez = part.explodeZ * this.explodeFactor;
+      if (part.animMeta?.type === 'bearings_array' && e.subNodes.length > 0) {
+        e.node.rotation.set(0, 0, 0);
+        e.node.position.set(0, 0, 0);
+        for (const sn of e.subNodes) {
+          const m = sn.meta;
+          if (m.bearingAnimGroup === 2) {
+            sn.mesh.position.set(cx1, cy1, m.z0 + ez);
+            sn.mesh.rotation.set(0, 0, rot1);
+          } else if (m.bearingAnimGroup === 3) {
+            sn.mesh.position.set(-cx1, -cy1, m.z0 + ez);
+            sn.mesh.rotation.set(0, 0, rot1);
+          } else if (m.bearingAnimGroup === 6) {
+            sn.mesh.position.set(cx2, cy2, m.z0 + ez);
+            sn.mesh.rotation.set(0, 0, thetaOutCyc);
+          } else if (m.bearingAnimGroup === 7) {
+            sn.mesh.position.set(-cx2, -cy2, m.z0 + ez);
+            sn.mesh.rotation.set(0, 0, thetaOutCyc);
+          } else {
+            sn.mesh.position.set(0, 0, m.z0 + ez);
+            sn.mesh.rotation.set(0, 0, 0);
+          }
+        }
+        continue;
+      }
       switch (part.animGroup) {
         case 0:
           e.node.rotation.set(0, 0, 0);
