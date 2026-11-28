@@ -8,14 +8,14 @@ import {
   evaluateGeometryGuard,
   pickFittingRollerBearing,
   sizeByTorque
-} from './engine.js?v=20261128c';
+} from './engine.js?v=20261128d';
 import {
   exportCadGuideTxt,
   exportFreeCadScript,
   exportFusion360Script,
   exportSolidWorks2020Macro,
   exportSolidWorksEquations
-} from './parametric_cad.js?v=20261128c';
+} from './parametric_cad.js?v=20261128d';
 import {
   buildAssembly,
   buildFullPackageEntries,
@@ -32,10 +32,11 @@ import {
   exportPartStep,
   exportStlBinary,
   scallopedRing2D
-} from './cad.js?v=20261128c';
-import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js?v=20261128c';
-import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js?v=20261128c';
-import { Viewer3D } from './viewer3d.js?v=20261128c';
+} from './cad.js?v=20261128d';
+import { buildRichReportHtml, exportStandaloneReportHtml } from './report_view.js?v=20261128d';
+import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js?v=20261128d';
+import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js?v=20261128d';
+import { Viewer3D } from './viewer3d.js?v=20261128d';
 
 const $ = id => document.getElementById(id);
 
@@ -1120,6 +1121,8 @@ function renderOutputs(populateTree = true) {
     </tr>
   `).join('');
 
+  const richHost = $('richReportContainer');
+  if (richHost) richHost.innerHTML = buildRichReportHtml(currentDrive, currentInp, r);
   $('reportBox').textContent = r.report;
 
   const dlGrid = $('dlGrid');
@@ -1132,13 +1135,13 @@ function renderOutputs(populateTree = true) {
     dlGrid.appendChild(b);
   };
   if (currentAsm) {
-    addDl('00_full_assembly.step (SW2020+/Fusion360)', () => downloadBlob('00_full_assembly.step', () => exportAssemblyStep(currentAsm), 'application/step'), true);
-    addDl('solidworks_2020_parametric.bas (Makro)', () => downloadBlob('solidworks_2020_parametric.bas', () => exportSolidWorks2020Macro(currentAsm), 'text/plain;charset=utf-8'), true);
-    addDl('solidworks_equations.txt (Denklemler)', () => downloadBlob('solidworks_equations.txt', () => exportSolidWorksEquations(currentAsm), 'text/plain;charset=utf-8'), true);
-    addDl('fusion360_parametric.py (Fusion API)', () => downloadBlob('fusion360_parametric.py', () => exportFusion360Script(currentAsm), 'text/plain;charset=utf-8'), true);
-    addDl('freecad_parametric.py (FreeCAD)', () => downloadBlob('freecad_parametric.py', () => exportFreeCadScript(currentAsm), 'text/plain;charset=utf-8'), true);
+    addDl('00_full_assembly.step (STEP ISO 10303-21 AP214)', () => downloadBlob('00_full_assembly.step', () => exportAssemblyStep(currentAsm), 'application/step'), true);
+    addDl('solidworks_2020_parametric.bas (VBA 7.1 Makro, API 2020+)', () => downloadBlob('solidworks_2020_parametric.bas', () => exportSolidWorks2020Macro(currentAsm), 'text/plain;charset=utf-8'), true);
+    addDl('solidworks_equations.txt (Global Denklemler)', () => downloadBlob('solidworks_equations.txt', () => exportSolidWorksEquations(currentAsm), 'text/plain;charset=utf-8'), true);
+    addDl('fusion360_parametric.py (Python 3 CAD API v2.0+)', () => downloadBlob('fusion360_parametric.py', () => exportFusion360Script(currentAsm), 'text/plain;charset=utf-8'), true);
+    addDl('freecad_parametric.py (Python 3 — FreeCAD 0.20+)', () => downloadBlob('freecad_parametric.py', () => exportFreeCadScript(currentAsm), 'text/plain;charset=utf-8'), true);
     addDl('CAD_PARAMETRIK_REHBER.txt', () => downloadBlob('CAD_PARAMETRIK_REHBER.txt', () => exportCadGuideTxt(currentAsm), 'text/plain;charset=utf-8'));
-    addDl('00_full_assembly.stl', () => downloadBlob('00_full_assembly.stl', () => exportAssemblyStl(currentAsm), 'application/octet-stream'));
+    addDl('00_full_assembly.stl (Binary STL v1.0)', () => downloadBlob('00_full_assembly.stl', () => exportAssemblyStl(currentAsm), 'application/octet-stream'));
     if (Array.isArray(currentAsm.dxfFiles)) {
       for (const df of currentAsm.dxfFiles) {
         addDl(df.name, () => downloadBlob(df.name, df.data, 'application/dxf'));
@@ -1156,8 +1159,9 @@ function renderOutputs(populateTree = true) {
       addDl('07_output_carrier.dxf', () => downloadBlob('07_output_carrier.dxf', () => exportCarrierDxf(r.isTandem ? r.inp2 : currentInp, r.isTandem ? r.stage2 : r), 'application/dxf'));
     }
   }
-  addDl('bom.csv', () => downloadBlob('bom.csv', () => exportBomCsv(r), 'text/csv', true));
-  addDl('report.txt', () => downloadBlob('report.txt', r.report, 'text/plain;charset=utf-8', true));
+  addDl('bom.csv (RFC 4180)', () => downloadBlob('bom.csv', () => exportBomCsv(r), 'text/csv', true));
+  addDl('engineering_report.html (Formullu Rapor)', () => downloadBlob(`cycloreducto_${currentDrive}_hesap_raporu.html`, () => exportStandaloneReportHtml(currentDrive, currentInp, r), 'text/html;charset=utf-8', true), true);
+  addDl('report.txt (Duz Metin)', () => downloadBlob('report.txt', r.report, 'text/plain;charset=utf-8', true));
 }
 
 function drawStage2D(ctx, stageInp, stageRes, centerX, centerY, sc, phiCam, labelPrefix) {
@@ -1527,7 +1531,7 @@ function setupEvents() {
     if (sel.stlAssembly) { totalFiles += 1; tags.push('STL Montaj'); }
     if (sel.stlParts) { totalFiles += partCnt; tags.push(`STL Parcalar (${partCnt})`); }
     if (sel.dxf) { totalFiles += dxfCnt; tags.push(`DXF (${dxfCnt})`); }
-    if (sel.docs) { totalFiles += 4; tags.push('Rapor + BOM + JSON'); }
+    if (sel.docs) { totalFiles += 5; tags.push('Formullu Rapor (HTML+TXT) + BOM + JSON'); }
     else if (sel.solidworks || sel.fusion360 || sel.freecad) { totalFiles += 1; tags.push('CAD Rehber'); }
 
     const sumEl = $('expSummary');
@@ -1556,6 +1560,32 @@ function setupEvents() {
   };
 
   $('btnDownloadZip').addEventListener('click', openExportModal);
+  $('btnPrintReport')?.addEventListener('click', () => {
+    if (!currentCalc?.result) return;
+    const html = exportStandaloneReportHtml(currentDrive, currentInp, currentCalc.result);
+    const win = window.open('', '_blank', 'width=980,height=800');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      setTimeout(() => { try { win.focus(); win.print(); } catch {} }, 250);
+    } else {
+      window.print();
+    }
+  });
+  $('btnDownloadHtmlReport')?.addEventListener('click', () => {
+    if (!currentCalc?.result) return;
+    downloadBlob(
+      `cycloreducto_${currentDrive}_hesap_raporu.html`,
+      () => exportStandaloneReportHtml(currentDrive, currentInp, currentCalc.result),
+      'text/html;charset=utf-8',
+      true
+    );
+  });
+  $('btnDownloadTxtReport')?.addEventListener('click', () => {
+    if (!currentCalc?.result) return;
+    downloadBlob('report.txt', currentCalc.result.report, 'text/plain;charset=utf-8', true);
+  });
   $('btnCloseExport')?.addEventListener('click', () => $('exportModal')?.classList.remove('open'));
   $('exportModal')?.addEventListener('click', e => {
     if (e.target === $('exportModal')) $('exportModal').classList.remove('open');

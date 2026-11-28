@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CycloReducto 2.0 Web — Sikloidal, Planet &amp; Gerinim Dalgali Disli CAD</title>
-  <link rel="stylesheet" href="./style.css?v=20261128c">
+  <link rel="stylesheet" href="./style.css?v=20261128d">
   <script type="importmap">
   {
     "imports": {
@@ -487,7 +487,7 @@
           <div class="data-scroll">
             <div id="verdictBanner" class="verdict-banner cond">Hazirlaniyor...</div>
             <div class="card">
-              <h3>Parametrik CAD &amp; Uretim Dosyalari (STEP AP214 / SolidWorks 2020+ / Fusion 360 / FreeCAD / STL / DXF)</h3>
+              <h3>Parametrik CAD &amp; Uretim Dosyalari (STEP ISO 10303-21 AP214 / VBA 7.1 / Python 3 / STL v1.0 / DXF R12)</h3>
               <div id="dlGrid" class="dl-grid"></div>
             </div>
             <div class="card">
@@ -522,9 +522,20 @@
                 <tbody id="bomBody"></tbody>
               </table>
             </div>
-            <div class="card">
-              <h3>Tam Muhendislik Raporu</h3>
-              <pre id="reportBox" class="report-box"></pre>
+            <div class="card report-card-shell">
+              <div class="report-card-head">
+                <h3>Muhendislik Hesaplama Raporu (Adim Adim Formullu &amp; Standart Referansli)</h3>
+                <div class="report-card-actions">
+                  <button id="btnPrintReport" type="button" class="rpt-btn primary" title="A4 yazdir veya PDF olarak kaydet">🖨 Yazdir / PDF</button>
+                  <button id="btnDownloadHtmlReport" type="button" class="rpt-btn" title="Word veya tarayicida acilabilen formullu HTML rapor indir">📄 Formullu Rapor (.html)</button>
+                  <button id="btnDownloadTxtReport" type="button" class="rpt-btn" title="Duz metin rapor indir">TXT</button>
+                </div>
+              </div>
+              <div id="richReportContainer" class="rich-report"></div>
+              <details class="raw-report-details">
+                <summary>Ham Duz Metin Raporu (report.txt — Arsiv Gorunumu)</summary>
+                <pre id="reportBox" class="report-box"></pre>
+              </details>
             </div>
           </div>
         </div>
@@ -547,21 +558,22 @@
       <div class="export-quick-row">
         <button id="btnExpSelectAll" type="button" class="exp-quick-btn">Tumunu Sec</button>
         <button id="btnExpClearAll" type="button" class="exp-quick-btn">Temizle</button>
-        <button id="btnExpCadOnly" type="button" class="exp-quick-btn">Sadece SolidWorks / Fusion / STEP</button>
-        <button id="btnExpPrintOnly" type="button" class="exp-quick-btn">3B Baski (STL) + Rapor</button>
+        <button id="btnExpCadOnly" type="button" class="exp-quick-btn">CAD Paketleri (STEP + VBA + Python + DXF)</button>
+        <button id="btnExpPrintOnly" type="button" class="exp-quick-btn">3B Baski (STL v1.0) + Rapor</button>
       </div>
       <div class="export-options-grid">
-        <label class="exp-opt"><input id="exp_step_asm" type="checkbox" checked><span><b>STEP AP214 — Tam Montaj (.step)</b><small>SolidWorks 2020+, Fusion 360, CATIA, NX kati montaj</small></span></label>
-        <label class="exp-opt"><input id="exp_step_parts" type="checkbox" checked><span><b>STEP AP214 — Tekil Parcalar (step/*.step)</b><small>Her parca ayri B-Rep STEP dosyasi (buyuk boyutlu olabilir)</small></span></label>
-        <label class="exp-opt"><input id="exp_sw2020" type="checkbox" checked><span><b>SolidWorks 2020+ Native Parametrik (.bas + .txt)</b><small>VBA makrosu + duzenlenebilir Global Denklemler tablosu</small></span></label>
-        <label class="exp-opt"><input id="exp_fusion360" type="checkbox" checked><span><b>Autodesk Fusion 360 Parametrik (.py)</b><small>User Parameters tablosuyla tam parametrik 3B montaj betigi</small></span></label>
-        <label class="exp-opt"><input id="exp_freecad" type="checkbox"><span><b>FreeCAD Parametrik (.py)</b><small>Acik kaynak FreeCAD Spreadsheet + PartDesign betigi</small></span></label>
-        <label class="exp-opt"><input id="exp_stl_asm" type="checkbox" checked><span><b>STL 3B Baski — Tam Montaj (.stl)</b><small>Su gecirmez (watertight) ikili STL montaj</small></span></label>
-        <label class="exp-opt"><input id="exp_stl_parts" type="checkbox"><span><b>STL 3B Baski — Tekil Parcalar (stl/*.stl)</b><small>Her parca ayri dilimleyiciye hazir STL</small></span></label>
-        <label class="exp-opt"><input id="exp_dxf" type="checkbox" checked><span><b>DXF 2B CNC / Lazer Cizimleri (dxf/*.dxf)</b><small>AutoCAD R12 disk, kasa, kapak ve tasiyici profilleri</small></span></label>
-        <label class="exp-opt"><input id="exp_docs" type="checkbox" checked><span><b>Muhendislik Raporu, BOM &amp; JSON (.txt, .csv, .json)</b><small>ISO 6336/281 raporu, parca listesi, parametre kaydi ve CAD rehberi</small></span></label>
+        <label class="exp-opt"><input id="exp_step_asm" type="checkbox" checked><span><b>STEP — ISO 10303-21 AP214 (2000) — Tam Montaj (.step)</b><small>Evrensel B-Rep kati montaj (SolidWorks® 2020+, Fusion®, Inventor®, FreeCAD)</small></span></label>
+        <label class="exp-opt"><input id="exp_step_parts" type="checkbox" checked><span><b>STEP — ISO 10303-21 AP214 (2000) — Tekil Parcalar (step/*.step)</b><small>Her parca ayri B-Rep STEP dosyasi (buyuk boyutlu olabilir)</small></span></label>
+        <label class="exp-opt"><input id="exp_sw2020" type="checkbox" checked><span><b>VBA 7.1 Parametrik Makro &amp; Denklemler (.bas + .txt — API 2020+)</b><small>SolidWorks® 2020+ uyumlu global degiskenler ve yerel parca agaci</small></span></label>
+        <label class="exp-opt"><input id="exp_fusion360" type="checkbox" checked><span><b>Python 3 Parametrik CAD Betigi (.py — API v2.0+)</b><small>Autodesk® Fusion® Python API (adsk.core / adsk.fusion) uyumlu</small></span></label>
+        <label class="exp-opt"><input id="exp_freecad" type="checkbox"><span><b>Python 3 Acik Kaynak CAD Betigi (.py — FreeCAD 0.20+)</b><small>FreeCAD 0.20+ Part &amp; Spreadsheet API ile duzenlenebilir model</small></span></label>
+        <label class="exp-opt"><input id="exp_stl_asm" type="checkbox" checked><span><b>Binary STL v1.0 (Little-Endian) — Tam Montaj (.stl)</b><small>Su gecirmez (watertight) ikili STL mesh montaj</small></span></label>
+        <label class="exp-opt"><input id="exp_stl_parts" type="checkbox"><span><b>Binary STL v1.0 (Little-Endian) — Tekil Parcalar (stl/*.stl)</b><small>Her parca ayri 3B yazici / dilimleyiciye hazir STL</small></span></label>
+        <label class="exp-opt"><input id="exp_dxf" type="checkbox" checked><span><b>ASCII DXF R12 (AC1009, mm) — 2B CNC / Lazer (dxf/*.dxf)</b><small>AutoCAD® R12 uyumlu disk, kasa, kapak ve tasiyici profilleri</small></span></label>
+        <label class="exp-opt"><input id="exp_docs" type="checkbox" checked><span><b>Muhendislik Raporu (HTML/TXT), BOM (CSV) &amp; JSON (.html, .txt, .csv, .json)</b><small>Formullu A4 HTML rapor, RFC 4180 BOM, RFC 8259 JSON ve CAD rehberi</small></span></label>
       </div>
       <div id="expSummary" class="exp-summary"></div>
+      <p class="exp-tm-note">Marka Bildirimi: SolidWorks®, Autodesk® Fusion®, Inventor® ve AutoCAD® ilgili hak sahiplerinin tescilli ticari markalaridir; yalnizca dosya birlikte calisabilirligini belirtmek amaciyla anilmistir (resmi ortaklik/onay bulunmamaktadir).</p>
       <div class="export-modal-actions">
         <button id="btnConfirmExport" type="button" class="exp-confirm-btn">⬇ Secilenleri Indir (.ZIP)</button>
         <button id="btnCloseExport" type="button" class="exp-cancel-btn">Vazgec / Kapat</button>
@@ -569,6 +581,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261128c"></script>
+  <script type="module" src="./app.js?v=20261128d"></script>
 </body>
 </html>

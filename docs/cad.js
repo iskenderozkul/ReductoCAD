@@ -2,6 +2,7 @@
 // Author: Dr. Iskender OZKUL (2026)
 
 import { DISCLAIMER_SHORT_TR } from './engine.js';
+import { exportStandaloneReportHtml } from './report_view.js';
 import {
   exportCadGuideTxt,
   exportFreeCadScript,
@@ -1365,6 +1366,7 @@ export function buildFullPackageEntries(asm, opts = null) {
 
   if (sel.docs) {
     files.push({ name: 'report.txt', data: r.report });
+    files.push({ name: 'engineering_report.html', data: exportStandaloneReportHtml(asm.driveType || r.driveType || 'cycloidal', inp, r) });
     files.push({ name: 'bom.csv', data: exportBomCsv(r) });
     files.push({ name: 'design_params.json', data: exportDesignJson(inp, r) });
   }
