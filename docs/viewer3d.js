@@ -2,6 +2,8 @@
 // Author: Dr. Iskender OZKUL (2026)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
 
 const HOUSING_SLUGS = new Set([
   '01_housing_base',
@@ -65,7 +67,8 @@ export class Viewer3D {
     this.scene.add(this.measureGroup);
 
     this.partEntries = [];
-    this.selectedSlug = null;
+    this.importedEntries = [];
+    this.selectedSlugs = new Set();
     this.asm = null;
     this.explodeFactor = 0.0;
     this.housingXray = false;
@@ -314,7 +317,11 @@ export class Viewer3D {
       this.rootGroup.remove(ch);
     }
     const prevSlugs = new Set(asm.parts.map(p => p.fileSlug));
-    if (this.selectedSlug && !prevSlugs.has(this.selectedSlug)) this.selectedSlug = null;
+    for (const s of [...this.selectedSlugs]) {
+      if (!prevSlugs.has(s) && !this.importedEntries.some(im => im.part.fileSlug === s)) {
+        this.selectedSlugs.delete(s);
+      }
+    }
     this.partEntries = [];
 
     for (const part of asm.parts) {
@@ -391,6 +398,12 @@ export class Viewer3D {
       this.partEntries.push(entry);
     }
 
+    // Re-attach imported external parts into product tree
+    for (const im of this.importedEntries) {
+      this.rootGroup.add(im.node);
+      this.partEntries.push(im);
+    }
+
     this.radius = Math.max(25, asm.result.commonHousingOuterR || asm.result.housingOuterR || 50);
     this._rebuildIndicators(asm.result, this.radius);
     this.updateTransforms();
@@ -414,7 +427,7 @@ export class Viewer3D {
     const defEdge = this.isDark ? 0xe2e8f0 : 0x1e293b;
     const selEdge = this.isDark ? 0x38bdf8 : 0x0284c7;
     for (const e of this.partEntries) {
-      const sel = e.part.fileSlug === this.selectedSlug;
+      const sel = this.selectedSlugs.has(e.part.fileSlug);
       for (const m of e.meshes) {
         m.mesh.material.emissive.setHex(sel ? 0x0284c7 : 0x000000);
         m.mesh.material.emissiveIntensity = sel ? 0.24 : 0.0;
@@ -424,28 +437,176 @@ export class Viewer3D {
     }
   }
 
-  selectPart(fileSlug) {
-    this.selectedSlug = fileSlug || null;
+  get selectedSlug() {
+    for (const s of this.selectedSlugs) return s;
+    return null;
+  }
+
+  selectPart(fileSlug, additive = false) {
+    if (!fileSlug) {
+      if (!additive) this.selectedSlugs.clear();
+    } else if (additive) {
+      if (this.selectedSlugs.has(fileSlug)) this.selectedSlugs.delete(fileSlug);
+      else this.selectedSlugs.add(fileSlug);
+    } else {
+      this.selectedSlugs.clear();
+      this.selectedSlugs.add(fileSlug);
+    }
     this._applyHighlight();
     this.onStateChange?.();
     this._emitTelemetry();
   }
 
+  togglePartSelected(fileSlug) {
+    this.selectPart(fileSlug, true);
+  }
+
+  selectAllParts() {
+    this.selectedSlugs.clear();
+    for (const e of this.partEntries) this.selectedSlugs.add(e.part.fileSlug);
+    this._applyHighlight();
+    this.onStateChange?.();
+  }
+
+  clearSelection() {
+    this.selectedSlugs.clear();
+    this._applyHighlight();
+    this.onStateChange?.();
+  }
+
   getSelectedEntry() {
-    return this.partEntries.find(x => x.part.fileSlug === this.selectedSlug) || null;
+    const first = this.selectedSlug;
+    return first ? this.partEntries.find(x => x.part.fileSlug === first) || null : null;
+  }
+
+  getSelectedEntries() {
+    return this.partEntries.filter(x => this.selectedSlugs.has(x.part.fileSlug));
   }
 
   getPartStates() {
     return this.partEntries.map(e => ({
       fileSlug: e.part.fileSlug,
       displayName: e.part.displayName,
+      material: e.part.material || '',
+      colorHex: '#' + (e.part.colorHex ?? 0x94a3b8).toString(16).padStart(6, '0'),
       visible: e.visible,
       opacity: e.currentOpacity,
       baseOpacity: e.baseOpacity,
       isHousing: e.isHousing,
-      selected: e.part.fileSlug === this.selectedSlug,
+      isImported: !!e.isImported,
+      selected: this.selectedSlugs.has(e.part.fileSlug),
       bboxSize: e.bboxSize
     }));
+  }
+
+  setPartColor(fileSlug, hexInput) {
+    const e = this.partEntries.find(x => x.part.fileSlug === fileSlug);
+    if (!e) return;
+    const hexNum = typeof hexInput === 'number' ? hexInput : parseInt(String(hexInput).replace('#', ''), 16);
+    if (Number.isNaN(hexNum)) return;
+    e.part.colorHex = hexNum;
+    for (const m of e.meshes) m.mesh.material.color.setHex(hexNum);
+    this.onStateChange?.();
+  }
+
+  async importExternalFile(file) {
+    const name = file.name || 'imported_part';
+    const lower = name.toLowerCase();
+    const rawMeshes = [];
+
+    if (lower.endsWith('.stl')) {
+      const buf = await file.arrayBuffer();
+      const loader = new STLLoader();
+      const geo = loader.parse(buf);
+      geo.computeVertexNormals();
+      geo.computeBoundingBox();
+      rawMeshes.push(geo);
+    } else if (lower.endsWith('.obj')) {
+      const txt = await file.text();
+      const loader = new OBJLoader();
+      const grp = loader.parse(txt);
+      grp.traverse(ch => {
+        if (ch.isMesh && ch.geometry) {
+          ch.geometry.computeVertexNormals();
+          ch.geometry.computeBoundingBox();
+          rawMeshes.push(ch.geometry);
+        }
+      });
+    } else {
+      throw new Error('Desteklenen formatlar: .stl ve .obj');
+    }
+
+    if (rawMeshes.length === 0) throw new Error('Dosyadan gecerli 3B geometri okunamadi.');
+
+    const slug = `imp_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+    const colorHex = 0xec4899;
+    const grp = new THREE.Group();
+    const entry = {
+      part: {
+        fileSlug: slug,
+        displayName: `📥 ${name}`,
+        material: 'Disa Aktarilan / Import',
+        colorHex,
+        opacity: 1.0,
+        assembledOffset: { x: 0, y: 0, z: 0 },
+        explodeZ: 0,
+        animGroup: 0
+      },
+      node: grp,
+      meshes: [],
+      subNodes: [],
+      baseOpacity: 1.0,
+      currentOpacity: 1.0,
+      isHousing: false,
+      isFlexSpline: false,
+      isImported: true,
+      flexCache: null,
+      visible: true,
+      bboxSize: new THREE.Vector3()
+    };
+
+    const box = new THREE.Box3();
+    for (const geo of rawMeshes) {
+      const mat = new THREE.MeshStandardMaterial({
+        color: colorHex, metalness: 0.16, roughness: 0.42,
+        transparent: false, opacity: 1.0, side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.userData.partEntry = entry;
+      const edgeGeo = new THREE.EdgesGeometry(geo, 26);
+      const edgeMat = new THREE.LineBasicMaterial({
+        color: this.isDark ? 0xe2e8f0 : 0x1e293b,
+        transparent: true, opacity: this.isDark ? 0.48 : 0.42
+      });
+      const edgeLines = new THREE.LineSegments(edgeGeo, edgeMat);
+      edgeLines.visible = this.showEdges;
+      mesh.add(edgeLines);
+      grp.add(mesh);
+      entry.meshes.push({ mesh, edgeLines, geo });
+      if (geo.boundingBox) box.union(geo.boundingBox);
+    }
+    if (!box.isEmpty()) box.getSize(entry.bboxSize);
+
+    this.rootGroup.add(grp);
+    this.importedEntries.push(entry);
+    this.partEntries.push(entry);
+    this.selectPart(slug);
+    this.setView('fit');
+    this.onStateChange?.();
+    return entry;
+  }
+
+  removeImportedPart(fileSlug) {
+    const idx = this.partEntries.findIndex(x => x.part.fileSlug === fileSlug && x.isImported);
+    if (idx < 0) return;
+    const entry = this.partEntries[idx];
+    this.rootGroup.remove(entry.node);
+    entry.node.traverse(c => { c.geometry?.dispose(); c.material?.dispose(); });
+    this.partEntries.splice(idx, 1);
+    const iIdx = this.importedEntries.findIndex(x => x.part.fileSlug === fileSlug);
+    if (iIdx >= 0) this.importedEntries.splice(iIdx, 1);
+    this.selectedSlugs.delete(fileSlug);
+    this.onStateChange?.();
   }
 
   setPartVisible(fileSlug, vis) {
@@ -462,15 +623,29 @@ export class Viewer3D {
     this.setPartVisible(fileSlug, !e.visible);
   }
 
-  isolatePart(fileSlug) {
-    if (!fileSlug) return;
+  hideSelectedParts() {
+    const sel = this.getSelectedEntries();
+    if (sel.length === 0) return;
+    const anyVis = sel.some(e => e.visible);
+    for (const e of sel) { e.visible = !anyVis; e.node.visible = e.visible; }
+    this.onStateChange?.();
+  }
+
+  isolateSelectedParts() {
+    if (this.selectedSlugs.size === 0) return;
     for (const e of this.partEntries) {
-      const v = e.part.fileSlug === fileSlug;
+      const v = this.selectedSlugs.has(e.part.fileSlug);
       e.visible = v;
       e.node.visible = v;
     }
-    this.selectPart(fileSlug);
     this.setView('fit');
+    this.onStateChange?.();
+  }
+
+  isolatePart(fileSlug) {
+    if (!fileSlug) return;
+    this.selectPart(fileSlug);
+    this.isolateSelectedParts();
   }
 
   showAllParts() {
@@ -485,6 +660,26 @@ export class Viewer3D {
     const e = this.partEntries.find(x => x.part.fileSlug === fileSlug);
     if (!e) return;
     this._applyPartOpacity(e, Math.max(0.08, Math.min(1.0, opacity)));
+    this.onStateChange?.();
+  }
+
+  setSelectedOpacity(opacity) {
+    const cl = Math.max(0.08, Math.min(1.0, opacity));
+    for (const e of this.getSelectedEntries()) this._applyPartOpacity(e, cl);
+    this.onStateChange?.();
+  }
+
+  toggleSelectedTransparent() {
+    const sel = this.getSelectedEntries();
+    if (sel.length === 0) return;
+    const anyOpaque = sel.some(e => e.currentOpacity >= 0.6);
+    for (const e of sel) this._applyPartOpacity(e, anyOpaque ? 0.25 : e.baseOpacity);
+    this.onStateChange?.();
+  }
+
+  setAllTransparent(op = 0.25) {
+    this.housingXray = false;
+    for (const e of this.partEntries) this._applyPartOpacity(e, op);
     this.onStateChange?.();
   }
 
@@ -585,17 +780,25 @@ export class Viewer3D {
         return;
       }
     }
-    if (preset === 'top' || preset === 'front') {
+    const orthoFaces = new Set(['top', 'bottom', 'front', 'back', 'left', 'right']);
+    if (orthoFaces.has(preset)) {
       this.setProjection(true);
       this.orthoHalfH = this.radius * 1.28;
       this.orthoCamera.zoom = 1;
       this._updateOrthoFrustum();
-    } else if (preset === 'iso') {
+    } else {
       this.setProjection(false);
     }
     this.controls.target.set(0, 0, zMid);
-    if (preset === 'top') this.camera.position.set(0.001, 0.001, zMid + d);
-    else if (preset === 'front') this.camera.position.set(d, 0.001, zMid);
+    if (preset === 'top') this.camera.position.set(0.001, -0.001, zMid + d);
+    else if (preset === 'bottom') this.camera.position.set(0.001, -0.001, zMid - d);
+    else if (preset === 'front') this.camera.position.set(0.001, -d, zMid);
+    else if (preset === 'back') this.camera.position.set(0.001, d, zMid);
+    else if (preset === 'right') this.camera.position.set(d, 0.001, zMid);
+    else if (preset === 'left') this.camera.position.set(-d, 0.001, zMid);
+    else if (preset === 'iso_fl') this.camera.position.set(-d * 0.72, -d * 0.72, zMid + d * 0.65);
+    else if (preset === 'iso_br') this.camera.position.set(d * 0.72, d * 0.72, zMid + d * 0.65);
+    else if (preset === 'iso_bl') this.camera.position.set(-d * 0.72, d * 0.72, zMid + d * 0.65);
     else this.camera.position.set(d * 0.72, -d * 0.72, zMid + d * 0.65);
     this.controls.update();
     this.onStateChange?.();
@@ -694,7 +897,7 @@ export class Viewer3D {
       if (this.measuring) {
         if (hit) this._handleMeasureClick(hit.point);
       } else {
-        this.selectPart(hit ? hit.entry.part.fileSlug : null);
+        this.selectPart(hit ? hit.entry.part.fileSlug : null, !!(e.ctrlKey || e.shiftKey));
       }
     });
   }
@@ -938,11 +1141,13 @@ export class Viewer3D {
 
     if (driveType === 'planetary') {
       const thetaC = this.phi / r.totalRatio;
+      const sunRot = this.phi + this.direction * (r.sunContactBiasRad || 0);
       for (const e of this.partEntries) {
+        if (e.isImported) continue;
         const ez = e.part.explodeZ * this.explodeFactor;
         const type = e.part.animMeta?.type;
         if (type === 'sun') {
-          e.node.rotation.set(0, 0, this.phi);
+          e.node.rotation.set(0, 0, sunRot);
           e.node.position.set(0, 0, ez);
         } else if (type === 'carrier') {
           e.node.rotation.set(0, 0, thetaC);
@@ -966,8 +1171,9 @@ export class Viewer3D {
     }
 
     if (driveType === 'strainwave') {
-      const thetaOutS = (-2.0 * this.phi) / r.zf;
+      const thetaOutS = (-2.0 * this.phi) / r.zf + this.direction * (r.flexContactBiasRad || 0);
       for (const e of this.partEntries) {
+        if (e.isImported) continue;
         const ez = e.part.explodeZ * this.explodeFactor;
         const type = e.part.animMeta?.type;
         if (type === 'wavegen') {
@@ -1012,6 +1218,7 @@ export class Viewer3D {
     const cx2 = r2.e * Math.cos(phi2), cy2 = r2.e * Math.sin(phi2);
 
     for (const e of this.partEntries) {
+      if (e.isImported) continue;
       const part = e.part;
       const ez = part.explodeZ * this.explodeFactor;
       if (part.animMeta?.type === 'bearings_array' && e.subNodes.length > 0) {

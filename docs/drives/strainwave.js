@@ -1,7 +1,14 @@
 // CycloReducto 2.0 — Strain Wave Gear Solver, Elastic Cup B-Rep & 2D/3D Animator
 // Author: Dr. Iskender OZKUL (2026)
 
-import { CATALOG, DISCLAIMER_SHORT_TR, DISCLAIMER_TR } from '../engine.js';
+import {
+  CATALOG,
+  DISCLAIMER_SHORT_TR,
+  DISCLAIMER_TR,
+  computeBearingLifeTable,
+  computeBoltAndHousingCheck,
+  formatLife1500Summary
+} from '../engine.js';
 import {
   addCapFace,
   addPrism,
@@ -33,6 +40,11 @@ export const STRAINWAVE_PRESETS = {
     housingWall_mm: 6.0,
     housingBoltCount: 6,
     housingBoltDia_mm: 4.2,
+    backlash_arcmin: 1.0,
+    axialLoad_N: 0.0,
+    safety: 1.5,
+    appFactor: 1.25,
+    lifeHours: 10000,
     discSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)',
     shaftSteelName: '100Cr6 (Rulman Celigi, 60 HRC)'
   },
@@ -52,21 +64,27 @@ export const STRAINWAVE_PRESETS = {
     housingWall_mm: 7.0,
     housingBoltCount: 8,
     housingBoltDia_mm: 4.8,
+    backlash_arcmin: 1.0,
+    axialLoad_N: 0.0,
+    safety: 1.5,
+    appFactor: 1.25,
+    lifeHours: 10000,
     discSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)',
     shaftSteelName: '100Cr6 (Rulman Celigi, 60 HRC)'
   }
 };
 
-export function strainWaveFlexTooth2D(zf, rPitch, ha, hf, ccw = true) {
+export function strainWaveFlexTooth2D(zf, rPitch, ha, hf, ccw = true, backlashLinearMm = 0) {
   const step = (2.0 * Math.PI) / zf;
+  const halfBack = Math.max(0, Number(backlashLinearMm) || 0) / (4.0 * Math.max(0.5, rPitch));
   const rRoot = rPitch - hf;
   const rTip = rPitch + ha;
   const pts = [];
   for (let k = 0; k < zf; k++) {
     const c = k * step;
-    const hRoot = step * 0.29;
-    const hPitch = step * 0.22;
-    const hTip = step * 0.13;
+    const hPitch = Math.max(step * 0.14, step * 0.25 - halfBack);
+    const hRoot = Math.min(step * 0.34, hPitch + step * 0.07);
+    const hTip = Math.max(step * 0.08, hPitch - step * 0.08);
     pts.push({ r: rRoot, a: c - hRoot });
     pts.push({ r: rPitch, a: c - hPitch });
     pts.push({ r: rTip, a: c - hTip });
@@ -77,16 +95,17 @@ export function strainWaveFlexTooth2D(zf, rPitch, ha, hf, ccw = true) {
   return ensureWinding(pts.map(p => ({ x: p.r * Math.cos(p.a), y: p.r * Math.sin(p.a) })), ccw);
 }
 
-export function strainWaveCircSplineCavity2D(zc, rPitchCirc, ha, hf, ccw = false) {
+export function strainWaveCircSplineCavity2D(zc, rPitchCirc, ha, hf, ccw = false, backlashLinearMm = 0) {
   const step = (2.0 * Math.PI) / zc;
+  const halfBack = Math.max(0, Number(backlashLinearMm) || 0) / (4.0 * Math.max(0.5, rPitchCirc));
   const rInTip = rPitchCirc - 0.90 * ha;
   const rOutRoot = rPitchCirc + 1.05 * hf;
   const pts = [];
   for (let k = 0; k < zc; k++) {
     const c = k * step;
-    const hIn = step * 0.30;
-    const hMid = step * 0.22;
-    const hRoot = step * 0.14;
+    const hMid = Math.min(step * 0.34, step * 0.25 + halfBack);
+    const hIn = Math.min(step * 0.39, hMid + step * 0.08);
+    const hRoot = Math.max(step * 0.10, hMid - step * 0.07);
     pts.push({ r: rInTip, a: c - hIn });
     pts.push({ r: rPitchCirc, a: c - hMid });
     pts.push({ r: rOutRoot, a: c - hRoot });
@@ -154,6 +173,92 @@ export function computeStrainWave(rawInp) {
   const coverT = 7.5;
   const totalHeight_mm = coverZ0 + coverT;
 
+  // Backlash & Bearings (ISO 281 + ISO 76) & Bolts (ISO 898-1)
+  const backlashTarget_arcmin = Math.max(0, Number(inp.backlash_arcmin ?? 1.0));
+  const backlashLinear_mm = r0 * ((backlashTarget_arcmin * Math.PI) / 10800.0);
+  const flexContactBiasRad = 0.5 * backlashLinear_mm / Math.max(1.0, r0);
+
+  const ka = Math.max(1.0, Number(inp.appFactor) || 1.25);
+  const sf = Math.max(1.0, Number(inp.safety) || 1.5);
+  const axialLoad = Math.max(0, Number(inp.axialLoad_N) || 0) * ka;
+  const t2_des_Nmm = inp.torqueOut_Nm * ka * 1000.0;
+  const t1_des_Nmm = t2_des_Nmm / (totalRatio * 0.85);
+  const dShaftIn = Math.max(3.0, inp.inputShaftDia_mm);
+  const tauInShaft_MPa = (16.0 * t1_des_Nmm * 1.35) / (Math.PI * Math.pow(dShaftIn, 3));
+  const inputShaftMinD = Math.cbrt((16.0 * t1_des_Nmm * 1.35 * sf) / (Math.PI * shaftSteel.tauAllow_MPa));
+
+  const wgBearing = CATALOG.ballBearings
+    .filter(b => b.bore >= Math.round(camMinorR * 1.35) && b.od * 0.5 <= rWallIn)
+    .sort((a, b) => b.c_kN - a.c_kN)[0] || CATALOG.findBearing('6807-2RS');
+  const outBearing = CATALOG.ballBearings
+    .filter(b => b.bore >= Math.round(r0 * 1.15))
+    .sort((a, b) => b.c_kN - a.c_kN)[0] || CATALOG.findBearing('6808-2RS');
+  // Fr_wg and Fr_out already include KA via t2_des_Nmm -> pass KA=1.0 once!
+  const Fr_wg = Math.max(15, t2_des_Nmm / Math.max(1.0, r0 * 0.85) * 0.55);
+  const Fr_out = Math.max(10, t2_des_Nmm / Math.max(1.0, r0) * 0.35);
+  const bearingRows = [
+    computeBearingLifeTable(wgBearing, Fr_wg, 0, 1.0, inp.n1_rpm * (1 + 2 / zf), 1500.0 * (1 + 2 / zf), 'Dalga Ureteci Esnek Rulmani'),
+    computeBearingLifeTable(outBearing, Fr_out, axialLoad, 1.0, n2_rpm, 1500.0 / totalRatio, 'Cikis Destek Rulmani')
+  ];
+
+  const boltHousing = computeBoltAndHousingCheck(
+    t2_des_Nmm, inp.housingBoltCount, inp.housingBoltDia_mm, boltCircleR,
+    inp.housingWall_mm, baseT, coverT, Fr_wg * 1.4, axialLoad, discSteel
+  );
+
+  const materialRows = [
+    {
+      part: 'Flexspline Esnek Kap (Egilme Yorulma)',
+      material: discSteel.name,
+      standard: 'Elastik kabuk + diyafram (FEA zorunlu)',
+      calcStress: `${sigmaBend_MPa.toFixed(1)} MPa`,
+      limitStress: `${(discSteel.sigmaAllow_MPa * 1.15).toFixed(0)} MPa`,
+      sf: ((discSteel.sigmaAllow_MPa * 1.15) / Math.max(0.1, sigmaBend_MPa)).toFixed(2),
+      ok: sigmaBend_MPa <= discSteel.sigmaAllow_MPa * 1.15,
+      note: `t=${t}mm, L=${cupL}mm, w0=${w0}mm`
+    },
+    {
+      part: 'Flexspline Govde (Burulma Kayma)',
+      material: discSteel.name,
+      standard: 'Ince cidar burulma',
+      calcStress: `${tauCup_MPa.toFixed(1)} MPa`,
+      limitStress: `${discSteel.tauAllow_MPa} MPa`,
+      sf: (discSteel.tauAllow_MPa / Math.max(0.1, tauCup_MPa)).toFixed(2),
+      ok: tauCup_MPa <= discSteel.tauAllow_MPa,
+      note: `T_des=${(t2_des_Nmm / 1000).toFixed(1)} Nm`
+    },
+    {
+      part: 'Dalga Ureteci Giris Mili',
+      material: shaftSteel.name,
+      standard: 'DIN 743 (Kt=1.35)',
+      calcStress: `${tauInShaft_MPa.toFixed(1)} MPa`,
+      limitStress: `${(shaftSteel.tauAllow_MPa / sf).toFixed(0)} MPa`,
+      sf: ((shaftSteel.tauAllow_MPa / sf) / Math.max(0.1, tauInShaft_MPa)).toFixed(2),
+      ok: tauInShaft_MPa <= shaftSteel.tauAllow_MPa / sf,
+      note: `Min mil Ø${inputShaftMinD.toFixed(1)} mm <= secilen Ø${dShaftIn} mm`
+    },
+    {
+      part: 'Circular Spline & Govde',
+      material: discSteel.name,
+      standard: 'Cember gerilmesi + plaka egilme',
+      calcStress: `${Math.max(boltHousing.sigmaWall_MPa, boltHousing.sigmaPlate_MPa).toFixed(1)} MPa`,
+      limitStress: `${(boltHousing.housingYield_MPa / sf).toFixed(0)} MPa`,
+      sf: (boltHousing.sfHousing / sf).toFixed(2),
+      ok: boltHousing.sfHousing >= sf,
+      note: `Duvar ${inp.housingWall_mm} mm`
+    },
+    {
+      part: `Kasa Civatalari (${boltHousing.nBolts}x ${boltHousing.metricLabel})`,
+      material: '12.9 Celik (ISO 898-1)',
+      standard: 'ISO 898-1:2013',
+      calcStress: `${boltHousing.tauBolt_MPa.toFixed(1)} MPa`,
+      limitStress: `${boltHousing.tauLimit_MPa.toFixed(0)} MPa`,
+      sf: boltHousing.sfBoltShear.toFixed(2),
+      ok: boltHousing.sfBoltShear >= 1.5,
+      note: `Onerilen sikma torku: ${boltHousing.tighteningTorque_Nm.toFixed(1)} Nm`
+    }
+  ];
+
   const checks = [
     {
       name: 'Gerinim Dalgali Dis Sayisi (Zc - Zf = 2)',
@@ -194,27 +299,49 @@ export function computeStrainWave(rawInp) {
       unit: '-',
       ok: cupAspect >= 0.45,
       detail: `L=${cupL}mm, D0=${(2 * r0).toFixed(1)}mm (duzgun eliptik konik esneme)`
+    },
+    {
+      name: 'Civata Emniyeti (ISO 898-1 12.9)',
+      value: boltHousing.sfBoltShear,
+      limit: 1.5,
+      unit: 'x',
+      ok: boltHousing.sfBoltShear >= 1.5,
+      detail: `${boltHousing.nBolts}x ${boltHousing.metricLabel}, sikma=${boltHousing.tighteningTorque_Nm.toFixed(1)} Nm`
     }
   ];
+
+  const badChecks = checks.filter(c => !c.ok).length;
+  const verdict = badChecks > 0 ? 'BASARISIZ' : 'KOSULLU';
+  const verdictReasons = badChecks > 0
+    ? [`${badChecks} strain wave on tasarim kontrolu basarisiz.`]
+    : ['Analitik on tasarim gecti; ancak Strain Wave esnek kap/diyafram gerilmesi dogrusal olmayan temasli FEA doğrulaması gerektirir (KOSULLU).'];
 
   const bom = [
     { itemNo: 1, partName: '01 Sabit Ic Disli Halka (Circular Spline)', qty: 1, material: discSteel.name, dimensions: `Zc=${zc}, m=${m}, BCD Ø${(2 * boltCircleR).toFixed(1)}mm` },
     { itemNo: 2, partName: '02 Esnek Disli Kap (Flexspline)', qty: 1, material: discSteel.name, dimensions: `Zf=${zf}, m=${m}, t=${t}mm, L=${cupL}mm` },
     { itemNo: 3, partName: '03 Dalga Ureteci (Eliptik Kam)', qty: 1, material: shaftSteel.name, dimensions: `w0=${w0}mm, d_mil=${inp.inputShaftDia_mm}mm` },
-    { itemNo: 4, partName: '04 Esnek Rulman & Bilyalar', qty: 1, material: '100Cr6 Ince Kesit', dimensions: `Ø${(2 * camMajorR).toFixed(1)}..Ø${(2 * rWallIn).toFixed(1)}mm` },
+    { itemNo: 4, partName: '04 Esnek Rulman & Bilyalar', qty: 1, material: `${wgBearing.designation} / 100Cr6`, dimensions: `Ø${(2 * camMajorR).toFixed(1)}..Ø${(2 * rWallIn).toFixed(1)}mm` },
     { itemNo: 5, partName: '05 Motor Taban Govdesi', qty: 1, material: 'Al 7075-T6 / Celik', dimensions: `${mm.name} flans, OD=${(2 * housingOuterR).toFixed(1)}mm` },
     { itemNo: 6, partName: '06 Ust Kapak Flansi', qty: 1, material: discSteel.name, dimensions: `H=${coverT}mm` },
-    { itemNo: 7, partName: `Kasa Civatalari (M${Math.max(3, Math.round(inp.housingBoltDia_mm))})`, qty: inp.housingBoltCount, material: '12.9 Celik', dimensions: `BCD Ø${(2 * boltCircleR).toFixed(1)}mm` }
+    { itemNo: 7, partName: `Kasa Civatalari (${boltHousing.metricLabel})`, qty: inp.housingBoltCount, material: '12.9 Celik', dimensions: `BCD Ø${(2 * boltCircleR).toFixed(1)}mm, ${boltHousing.tighteningTorque_Nm.toFixed(1)} Nm` }
   ];
 
   const report = [
     DISCLAIMER_SHORT_TR,
     '',
     '=== CYCLOREDUCTO 2.0 — GERINIM DALGALI DISLI (STRAIN WAVE GEAR) RAPORU ===',
+    `KARAR: ${verdict} — ${verdictReasons.join(' ')}`,
+    'Standartlar: ISO 281:2007 & ISO 76:2006 (rulman), DIN 743 (mil), ISO 898-1 (civata), ince kabuk yorulma/diyafram FEA gereksinimi',
     `Tahvil Orani i = -Zf / (Zc - Zf) = ${totalRatio.toFixed(1)}:1 (ters yon) | n2 = ${n2_rpm.toFixed(1)} rpm`,
-    `Flexspline Zf=${zf}, Circular Spline Zc=${zc}, Modul m=${m}mm, Radyal Esneme w0=${w0}mm`,
+    `Flexspline Zf=${zf}, Circular Spline Zc=${zc}, Modul m=${m}mm, Radyal Esneme w0=${w0}mm | Hedef Bosluk=${backlashTarget_arcmin.toFixed(2)} arcmin`,
     `Pitch R0=${r0.toFixed(2)}mm, Kap Kalinligi t=${t}mm, Kap Boyu L=${cupL}mm, Dis Genisligi=${toothW}mm`,
     `Egilme=${sigmaBend_MPa.toFixed(1)} MPa | Burulma=${tauCup_MPa.toFixed(1)} MPa | Kisa Eksen Kurtarma=${minorClr_mm.toFixed(3)} mm`,
+    '',
+    '--- RULMAN OMURLERI (ISO 281:2007 — GERCEK BAGIL HIZ + 1500 d/d REFERANS) ---',
+    ...bearingRows.map(br => `  * ${br.roleName} [${br.designation}, C=${br.c_kN}kN, P=${br.P_N.toFixed(0)}N @ ${br.nAt1500_rpm.toFixed(0)}rpm]: ${formatLife1500Summary(br)} | s0=${br.s0.toFixed(2)}`),
+    '',
+    '--- KRITIK ELEMAN MALZEME & MUKAVEMET ---',
+    ...materialRows.map(mr => `  * [${mr.ok ? 'OK' : 'HATA'}] ${mr.part}: ${mr.calcStress} / ${mr.limitStress} (SF=${mr.sf}) — ${mr.material} [${mr.standard}] | ${mr.note}`),
     '',
     '--- KONTROLLER ---',
     ...checks.map(c => `[${c.ok ? 'OK' : 'HATA'}] ${c.name}: ${c.value.toFixed(2)} ${c.unit} (Limit ${c.limit.toFixed(2)}) — ${c.detail}`),
@@ -230,7 +357,12 @@ export function computeStrainWave(rawInp) {
     shorteningRatio_K1: minorClr_mm,
     r0, rCircPitch, rWallOut, rWallIn,
     camMajorR, camMinorR, ballR,
+    backlashTarget_arcmin,
+    nominalBacklash_arcmin: backlashTarget_arcmin,
+    backlashLinear_mm,
+    flexContactBiasRad,
     discSteel, shaftSteel, motorMount: mm,
+    bearingRows, materialRows, boltHousing, verdict, verdictReasons,
     housingOuterR,
     commonHousingOuterR: housingOuterR,
     housingBoltCircleR: boltCircleR,
@@ -247,8 +379,8 @@ export function buildStrainWaveAssembly(inp, r) {
   const casingBolts = casingBoltHoles(inp, r.housingBoltCircleR, false);
   const mBolts = motorBoltHoles(r.motorMount, false);
 
-  const flexGearProfile = strainWaveFlexTooth2D(r.zf, r.r0, r.ha, r.hf, true);
-  const circCavity = strainWaveCircSplineCavity2D(r.zc, r.rCircPitch, r.ha, r.hf, false);
+  const flexGearProfile = strainWaveFlexTooth2D(r.zf, r.r0, r.ha, r.hf, true, r.backlashLinear_mm);
+  const circCavity = strainWaveCircSplineCavity2D(r.zc, r.rCircPitch, r.ha, r.hf, false, r.backlashLinear_mm);
   const camOuterProfile = ellipseLoop2D(r.camMajorR, r.camMinorR, 72, true);
 
   // 01 Circular Spline

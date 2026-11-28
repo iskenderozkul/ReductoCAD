@@ -85,12 +85,12 @@ export const CATALOG = {
   ],
 
   materials: [
-    { name: '100Cr6 (Rulman Celigi, 60 HRC)', e_MPa: 206000, nu: 0.30, sigmaAllow_MPa: 600, p0Allow_MPa: 1600, tauAllow_MPa: 350, density_g_cm3: 7.85 },
-    { name: '42CrMo4 (Induksiyon Sert, 58 HRC)', e_MPa: 206000, nu: 0.30, sigmaAllow_MPa: 450, p0Allow_MPa: 1400, tauAllow_MPa: 280, density_g_cm3: 7.85 },
-    { name: '16MnCr5 (Sementasyon Celigi)', e_MPa: 206000, nu: 0.30, sigmaAllow_MPa: 350, p0Allow_MPa: 1200, tauAllow_MPa: 210, density_g_cm3: 7.85 },
-    { name: 'Ck45 (Iyilestirilmis Celik)', e_MPa: 205000, nu: 0.30, sigmaAllow_MPa: 240, p0Allow_MPa: 900, tauAllow_MPa: 150, density_g_cm3: 7.85 },
-    { name: 'Al 7075-T6 (Aluminyum Alasimi)', e_MPa: 71700, nu: 0.33, sigmaAllow_MPa: 210, p0Allow_MPa: 520, tauAllow_MPa: 125, density_g_cm3: 2.81 },
-    { name: 'PETG / Karbon-Naylon (3B Baski)', e_MPa: 3200, nu: 0.38, sigmaAllow_MPa: 38, p0Allow_MPa: 85, tauAllow_MPa: 22, density_g_cm3: 1.25 },
+    { name: '100Cr6 (Rulman Celigi, 60 HRC)', e_MPa: 206000, nu: 0.30, sigmaAllow_MPa: 600, p0Allow_MPa: 1600, tauAllow_MPa: 350, rm_MPa: 2150, rp02_MPa: 1700, hardness: '60-64 HRC', heatTreat: 'Su verme + dusuk temper', density_g_cm3: 7.85 },
+    { name: '42CrMo4 (Induksiyon Sert, 58 HRC)', e_MPa: 206000, nu: 0.30, sigmaAllow_MPa: 450, p0Allow_MPa: 1400, tauAllow_MPa: 280, rm_MPa: 1100, rp02_MPa: 900, hardness: '56-60 HRC (yuzey)', heatTreat: 'Islah + induksiyon sertlestirme', density_g_cm3: 7.85 },
+    { name: '16MnCr5 (Sementasyon Celigi)', e_MPa: 206000, nu: 0.30, sigmaAllow_MPa: 350, p0Allow_MPa: 1200, tauAllow_MPa: 210, rm_MPa: 1050, rp02_MPa: 780, hardness: '58-62 HRC (kabuk)', heatTreat: 'Karbonitrur / Sementasyon', density_g_cm3: 7.85 },
+    { name: 'Ck45 (Iyilestirilmis Celik)', e_MPa: 205000, nu: 0.30, sigmaAllow_MPa: 240, p0Allow_MPa: 900, tauAllow_MPa: 150, rm_MPa: 700, rp02_MPa: 490, hardness: '210-250 HB', heatTreat: 'Normallestirme / Islah', density_g_cm3: 7.85 },
+    { name: 'Al 7075-T6 (Aluminyum Alasimi)', e_MPa: 71700, nu: 0.33, sigmaAllow_MPa: 210, p0Allow_MPa: 520, tauAllow_MPa: 125, rm_MPa: 540, rp02_MPa: 470, hardness: '150 HB', heatTreat: 'T6 yapay yaslandirma', density_g_cm3: 2.81 },
+    { name: 'PETG / Karbon-Naylon (3B Baski)', e_MPa: 3200, nu: 0.38, sigmaAllow_MPa: 38, p0Allow_MPa: 85, tauAllow_MPa: 22, rm_MPa: 62, rp02_MPa: 48, hardness: '80 Shore D', heatTreat: 'Katmanli imalat (anizotropik)', density_g_cm3: 1.25 },
   ],
 
   findBearing(name) {
@@ -114,6 +114,8 @@ export const CATALOG = {
 
 const STAGE2_DEFAULTS = {
   tandemMode: false,
+  backlash_arcmin: 5.0,
+  axialLoad_N: 0.0,
   stage2Pins: 16,
   stage2ToothDiff: 1,
   stage2Rw: 48.0,
@@ -526,6 +528,129 @@ export function pickFittingRollerBearing(zp, rw, e, k = 1, dr = 0.05) {
   );
 }
 
+export function computeBearingLifeTable(bearing, Fr_N, Fa_N, KA, nActual_rpm, nAt1500_rpm, roleName) {
+  const fr = Math.max(0.5, Number(Fr_N) || 0.5);
+  const fa = Math.max(0.0, Number(Fa_N) || 0.0);
+  const ka = Math.max(1.0, Number(KA) || 1.0);
+  const ratio = fa / fr;
+  const X = fa > 0 && ratio > 0.25 ? 0.56 : 1.0;
+  const Y = fa > 0 && ratio > 0.25 ? 1.60 : 0.0;
+  const P_N = Math.max(1.0, ka * (X * fr + Y * fa));
+  const cN = bearing.c_kN * 1000.0;
+  const c0N = bearing.c0_kN * 1000.0;
+  const L10_mrev = Math.min(1e7, Math.pow(cN / P_N, 3.0));
+  const L10_rev = L10_mrev * 1e6;
+
+  const nAct = Math.max(0.05, Number(nActual_rpm) || 1.0);
+  const n1500 = Math.max(0.05, Number(nAt1500_rpm) || 1.0);
+  const hoursActual = L10_rev / (60.0 * nAct);
+  const hours1500 = L10_rev / (60.0 * n1500);
+  const days24 = hours1500 / 24.0;
+  const months24 = hours1500 / 720.0;
+  const years24 = hours1500 / 8760.0;
+  const days8 = hours1500 / 8.0;
+  const months8 = hours1500 / 240.0;
+  const years8 = hours1500 / 2920.0;
+
+  const P0_N = Math.max(fr, 0.6 * fr + 0.5 * fa, 1.0);
+  const s0 = c0N / P0_N;
+
+  return {
+    roleName,
+    designation: bearing.designation,
+    c_kN: bearing.c_kN,
+    c0_kN: bearing.c0_kN,
+    Fr_N: fr,
+    Fa_N: fa,
+    X,
+    Y,
+    P_N,
+    nActual_rpm: nAct,
+    nAt1500_rpm: n1500,
+    L10_mrev,
+    L10_rev,
+    hoursActual,
+    hours1500,
+    days24,
+    months24,
+    years24,
+    days8,
+    months8,
+    years8,
+    s0,
+    okStatic: s0 >= 1.2
+  };
+}
+
+export function computeBoltAndHousingCheck(T2_des_Nmm, nBolts, boltDia_mm, boltCircleR_mm, wall_mm, base_mm, cover_mm, Fr_wall_N, Fa_N, mat) {
+  const nB = Math.max(4, Math.round(nBolts || 6));
+  const mDia = Math.max(3, Math.round((boltDia_mm || 4.5) - 0.4));
+  const as_mm2 = 0.7854 * Math.pow(mDia * 0.85, 2);
+  const rp02Bolt = 1080.0; // ISO 898-1 Class 12.9
+  const F_preload_N = 0.70 * rp02Bolt * as_mm2;
+  const tighteningTorque_Nm = (0.20 * F_preload_N * mDia) / 1000.0;
+  const bcdR = Math.max(10.0, boltCircleR_mm || 30.0);
+  const F_shear_N = Math.max(0, T2_des_Nmm) / (nB * bcdR);
+  const tauBolt_MPa = F_shear_N / Math.max(1.0, as_mm2);
+  const tauLimit_MPa = 0.58 * rp02Bolt;
+  const sfBoltShear = tauLimit_MPa / Math.max(0.1, tauBolt_MPa);
+  const T_slip_Nm = (0.15 * F_preload_N * nB * bcdR) / 1000.0;
+
+  const spanH = Math.max(10.0, bcdR * 0.45);
+  const sigmaWall_MPa = Math.max(0, Fr_wall_N) / Math.max(1.0, (wall_mm || 6.0) * spanH);
+  const minPlateT = Math.max(2.0, Math.min(base_mm || 8.0, cover_mm || 9.0));
+  const fAxEff = Math.max(Fa_N || 0, (Fr_wall_N || 0) * 0.15);
+  const sigmaPlate_MPa = (3.0 * fAxEff) / (2.0 * Math.PI * minPlateT * minPlateT);
+  const housingYield = mat?.rp02_MPa || mat?.sigmaAllow_MPa || 350.0;
+  const sfHousing = housingYield / Math.max(0.1, sigmaWall_MPa, sigmaPlate_MPa);
+
+  return {
+    metricLabel: `M${mDia} (12.9)`,
+    nBolts: nB,
+    as_mm2,
+    F_preload_N,
+    tighteningTorque_Nm,
+    tauBolt_MPa,
+    tauLimit_MPa,
+    sfBoltShear,
+    T_slip_Nm,
+    sigmaWall_MPa,
+    sigmaPlate_MPa,
+    housingYield_MPa: housingYield,
+    sfHousing
+  };
+}
+
+export function applyCycloidalBacklash(inp) {
+  if (inp.backlash_arcmin === undefined || inp.backlash_arcmin === null || !Number.isFinite(Number(inp.backlash_arcmin))) {
+    return inp;
+  }
+  const jArc = Math.max(0, Number(inp.backlash_arcmin));
+  if (jArc <= 0.0001) {
+    inp.profileClearance_mm = 0.0;
+    inp.outputHoleClearance_mm = 0.0;
+    return inp;
+  }
+  const jRad = (jArc * Math.PI) / 10800.0;
+  const rOut = Math.max(6.0, Number(inp.outputPitchRadius_mm) || 22.0);
+  const rw = Math.max(10.0, Number(inp.ringPitchRadius_mm) || 35.0);
+  // 65% of output play at output carrier holes (1:1 lever), 35% at ring-pin flanks
+  const cOut = Math.round(0.65 * 0.5 * rOut * jRad * 1000) / 1000;
+  const dr = Math.round(0.35 * (rw / 2.5) * jRad * 1000) / 1000;
+  inp.outputHoleClearance_mm = Math.max(0, cOut);
+  inp.profileClearance_mm = Math.max(0, dr);
+  return inp;
+}
+
+export function formatLife1500Summary(row) {
+  if (row.L10_mrev >= 10000 || row.hours1500 >= 250000) {
+    return `> 10,000 Mdevir | 1500 d/d: > 250,000 saat (> 28 yil 7/24)`;
+  }
+  const yrStr = row.years24 >= 10 ? row.years24.toFixed(1) : row.years24.toFixed(2);
+  const yr8Str = row.years8 >= 10 ? row.years8.toFixed(1) : row.years8.toFixed(2);
+  return `${row.L10_mrev.toFixed(1)} Mdevir | 1500 d/d: ${row.hours1500.toFixed(0)} saat = ${row.days24.toFixed(1)} gun = ${row.months24.toFixed(1)} ay = ${yrStr} yil (7/24) | 8s vardiya: ${yr8Str} yil`;
+}
+
 export function autoSelectBearings(inp) {
   const e = Math.max(0.2, inp.eccentricity_mm);
   const zp = Math.max(6, Math.round(inp.pins));
@@ -723,15 +848,129 @@ function computeStageCore(inp, stageLabel, checkCamWall = true) {
   const pOut = Math.max(1.0, r.fmax_N * 0.75);
   r.outputL10h = (1e6 / (60.0 * Math.max(n2, 0.1))) * Math.pow((outputBearing.c_kN * 1000.0) / pOut, 3.0);
 
+  const dShaftIn = Math.max(inp.inputShaftDia_mm, 3.0);
+  const r1 = r; // local alias clarity
   const dCam = Math.max(centerBearing.bore, 4.0);
   const lc = inp.discWidth_mm + 4.0;
   const sigB = (32.0 * pCenter * lc * 0.5) / (Math.PI * Math.pow(dCam, 3));
-  const tauT = (16.0 * r.t1_Nmm) / (Math.PI * Math.pow(Math.max(inp.inputShaftDia_mm, 3.0), 3));
+  const tauT = (16.0 * r.t1_Nmm * 1.35) / (Math.PI * Math.pow(dShaftIn, 3)); // Kt=1.35 DIN 743 keyway/D-flat
   r.shaftVonMises_MPa = Math.sqrt(sigB * sigB + 3.0 * tauT * tauT);
+  r.inputShaftMinD = Math.cbrt((16.0 * r.t1_Nmm * 1.35 * inp.safety) / (Math.PI * shaftSteel.tauAllow_MPa));
 
   const outWallD = Math.max(4.0, outputBearing.bore);
   r.outputShaftTau_MPa = (16.0 * r.t2_Nmm) / (Math.PI * Math.pow(outWallD, 3));
   r.outputShaftMinD = Math.cbrt((16.0 * r.t2_Nmm * inp.safety) / (Math.PI * shaftSteel.tauAllow_MPa));
+
+  // True relative speeds (ISO 281:2007) at user n1 and 1500 rpm reference
+  // Note: r.fmax_N, pCenter, pOut already include inp.appFactor (KA) from r.t2_Nmm -> pass KA=1.0 to avoid double-counting KA!
+  const nRelRoller_user = (inp.n1_rpm * (rw / Math.max(0.5, rp))) / Math.max(1, zc);
+  const nRelRoller_1500 = (1500.0 * (rw / Math.max(0.5, rp))) / Math.max(1, zc);
+  const nRelCenter_user = inp.n1_rpm * (1.0 + 1.0 / Math.max(1, stageRatio));
+  const nRelCenter_1500 = 1500.0 * (1.0 + 1.0 / Math.max(1, stageRatio));
+  const nOut_user = Math.max(0.05, n2);
+  const nOut_1500 = 1500.0 / Math.max(1, stageRatio);
+
+  const axialLoad = Math.max(0, Number(inp.axialLoad_N) || 0) * inp.appFactor;
+  const bearingRows = [];
+  if (inp.useBearingRollers) {
+    const rbRow = computeBearingLifeTable(rollerBearing, r.fmax_N, 0, 1.0, nRelRoller_user, nRelRoller_1500, `${stageLabel || 'K1'} Sabit Pim Rulmani`);
+    bearingRows.push(rbRow);
+    r.rollerL10h = rbRow.hoursActual;
+  } else {
+    r.rollerL10h = Infinity;
+  }
+  const cbRow = computeBearingLifeTable(centerBearing, pCenter, 0, 1.0, nRelCenter_user, nRelCenter_1500, `${stageLabel || 'K1'} Eksantrik Disk Rulmani`);
+  const obRow = computeBearingLifeTable(outputBearing, pOut, axialLoad, 1.0, nOut_user, nOut_1500, `${stageLabel || 'K1'} Cikis Ana Rulmani`);
+  bearingRows.push(cbRow, obRow);
+  r.centerL10h = cbRow.hoursActual;
+  r.outputL10h = obRow.hoursActual;
+  r.bearingRows = bearingRows;
+
+  r.boltHousing = computeBoltAndHousingCheck(
+    r.t2_Nmm, inp.housingBoltCount, inp.housingBoltDia_mm, r.housingBoltCircleR,
+    inp.housingWall_mm, inp.baseThickness_mm, inp.coverThickness_mm,
+    r.fmax_N * 2.2, axialLoad, discSteel
+  );
+
+  // Backlash readout (nominal CAD + production estimate)
+  const jOutRad = (2.0 * inp.outputHoleClearance_mm) / Math.max(1.0, inp.outputPitchRadius_mm);
+  const jPinRad = (2.5 * dr) / Math.max(1.0, rw);
+  r.nominalBacklash_arcmin = (jOutRad + jPinRad) * (10800.0 / Math.PI);
+  r.backlashTarget_arcmin = Number.isFinite(Number(inp.backlash_arcmin)) ? Math.max(0, Number(inp.backlash_arcmin)) : r.nominalBacklash_arcmin;
+
+  const materialRows = [
+    {
+      part: `${stageLabel || 'K1'} Sikloidal Disk(ler)`,
+      material: discSteel.name,
+      standard: 'Hertz + Malhotra (on tasarim)',
+      calcStress: `${r.hertz_p0.toFixed(0)} MPa`,
+      limitStress: `${discSteel.p0Allow_MPa} MPa`,
+      sf: (discSteel.p0Allow_MPa / Math.max(1, r.hertz_p0)).toFixed(2),
+      ok: r.hertz_p0 <= discSteel.p0Allow_MPa,
+      note: `Tepe Ø${(2 * tipRadius).toFixed(1)}, kalinlik ${inp.discWidth_mm} mm (${discSteel.heatTreat || '-'})`
+    },
+    {
+      part: `${stageLabel || 'K1'} Sabit Pimler (${zp}x)`,
+      material: inp.useBearingRollers ? rollerBearing.designation : '100Cr6 / DIN 6325',
+      standard: inp.useBearingRollers ? 'ISO 281:2007' : 'Pim egilme + Hertz',
+      calcStress: inp.useBearingRollers ? `P=${r.fmax_N.toFixed(0)} N` : `${r.pinBending_MPa.toFixed(1)} MPa`,
+      limitStress: inp.useBearingRollers ? `L10>${inp.lifeHours}h` : `${(720 / inp.safety).toFixed(0)} MPa`,
+      sf: inp.useBearingRollers ? (r.rollerL10h / Math.max(1, inp.lifeHours)).toFixed(2) : ((720 / inp.safety) / Math.max(0.1, r.pinBending_MPa)).toFixed(2),
+      ok: inp.useBearingRollers ? r.rollerL10h >= inp.lifeHours : r.pinBending_MPa <= 720 / inp.safety,
+      note: `Ø${dPin.toFixed(1)} mm @ Rw=${rw} mm`
+    },
+    {
+      part: `${stageLabel || 'K1'} Cikis Pimleri (${nOut}x)`,
+      material: shaftSteel.name,
+      standard: 'Hertz + ankastre egilme',
+      calcStress: `${r.outPinBending_MPa.toFixed(1)} MPa`,
+      limitStress: `${(720 / inp.safety).toFixed(0)} MPa`,
+      sf: ((720 / inp.safety) / Math.max(0.1, r.outPinBending_MPa)).toFixed(2),
+      ok: r.outPinBending_MPa <= 720 / inp.safety && r.hertz_outPin_p0 <= discSteel.p0Allow_MPa,
+      note: `Ø${inp.outputPinDia_mm} mm @ R_out=${inp.outputPitchRadius_mm} mm`
+    },
+    {
+      part: `${stageLabel || 'K1'} Eksantrik Giris Mili`,
+      material: shaftSteel.name,
+      standard: 'DIN 743 (bilesik vM, Kt=1.35)',
+      calcStress: `${r.shaftVonMises_MPa.toFixed(1)} MPa`,
+      limitStress: `${(shaftSteel.sigmaAllow_MPa / inp.safety).toFixed(0)} MPa`,
+      sf: ((shaftSteel.sigmaAllow_MPa / inp.safety) / Math.max(0.1, r.shaftVonMises_MPa)).toFixed(2),
+      ok: r.shaftVonMises_MPa <= shaftSteel.sigmaAllow_MPa / inp.safety,
+      note: `Min mil Ø${r.inputShaftMinD.toFixed(1)} mm <= secilen Ø${inp.inputShaftDia_mm} mm`
+    },
+    {
+      part: `${stageLabel || 'K1'} Cikis Tasiyici Mili`,
+      material: shaftSteel.name,
+      standard: 'DIN 743 (burulma)',
+      calcStress: `${r.outputShaftTau_MPa.toFixed(1)} MPa`,
+      limitStress: `${(shaftSteel.tauAllow_MPa / inp.safety).toFixed(0)} MPa`,
+      sf: ((shaftSteel.tauAllow_MPa / inp.safety) / Math.max(0.1, r.outputShaftTau_MPa)).toFixed(2),
+      ok: r.outputShaftTau_MPa <= shaftSteel.tauAllow_MPa / inp.safety,
+      note: `Min cikis Ø${r.outputShaftMinD.toFixed(1)} mm <= Ø${outWallD.toFixed(1)} mm`
+    },
+    {
+      part: `${stageLabel || 'K1'} Govde Duvari & Kapak`,
+      material: discSteel.name,
+      standard: 'Cember cekme + plaka egilme',
+      calcStress: `${Math.max(r.boltHousing.sigmaWall_MPa, r.boltHousing.sigmaPlate_MPa).toFixed(1)} MPa`,
+      limitStress: `${(r.boltHousing.housingYield_MPa / inp.safety).toFixed(0)} MPa`,
+      sf: (r.boltHousing.sfHousing / inp.safety).toFixed(2),
+      ok: r.boltHousing.sfHousing >= inp.safety,
+      note: `Duvar ${inp.housingWall_mm} mm, Taban ${inp.baseThickness_mm} mm, Kapak ${inp.coverThickness_mm} mm`
+    },
+    {
+      part: `${stageLabel || 'K1'} Kasa Civatalari (${r.boltHousing.nBolts}x ${r.boltHousing.metricLabel})`,
+      material: '12.9 Celik (ISO 898-1)',
+      standard: 'ISO 898-1:2013 (kesme & on yuk)',
+      calcStress: `${r.boltHousing.tauBolt_MPa.toFixed(1)} MPa`,
+      limitStress: `${r.boltHousing.tauLimit_MPa.toFixed(0)} MPa`,
+      sf: r.boltHousing.sfBoltShear.toFixed(2),
+      ok: r.boltHousing.sfBoltShear >= 1.5,
+      note: `Onerilen sikma torku: ${r.boltHousing.tighteningTorque_Nm.toFixed(1)} Nm (Surtunme kap: ${r.boltHousing.T_slip_Nm.toFixed(0)} Nm)`
+    }
+  ];
+  r.materialRows = materialRows;
 
   const pfx = stageLabel ? `${stageLabel} ` : '';
   const checks = [];
@@ -740,9 +979,9 @@ function computeStageCore(inp, stageLabel, checkCamWall = true) {
 
   chkLe('Geometri: Kisaltma orani K1 = e*Zp/(k*Rw)', shorteningRatio_K1, 0.92, '', `REN = ${ren.toFixed(3)} (K1 < 0.92 onerilir)`);
   chkLe('Geometri: Alttan kesme (Undercut)', rp + dr, r.maxAllowedRollerRadius, 'mm', `Efektif pim r=${(rp + dr).toFixed(2)} < max=${r.maxAllowedRollerRadius.toFixed(2)} mm`);
-  chkGe('Kinematik: Disk 1 pim boslugu', r.disc1MinPinClearance_mm, -0.008, 'mm', '360° tam devir pim-lob cakisma testi (Disk 1)');
-  if (inp.dualDisc) chkGe('Kinematik: Disk 2 (180°) pim boslugu', r.disc2MinPinClearance_mm, -0.008, 'mm', '360° tam devir pim-lob cakisma testi (Disk 2)');
-  chkGe('Kinematik: Cikis pimi delik boslugu', r.outputPinMinClearance_mm, -0.005, 'mm', 'Cikis pimleri delik cidarina carpmamali');
+  chkGe('Kinematik: Disk 1 pim boslugu', r.disc1MinPinClearance_mm, -0.015, 'mm', '360° tam devir pim-lob cakisma testi (Disk 1)');
+  if (inp.dualDisc) chkGe('Kinematik: Disk 2 (180°) pim boslugu', r.disc2MinPinClearance_mm, -0.015, 'mm', '360° tam devir pim-lob cakisma testi (Disk 2)');
+  chkGe('Kinematik: Cikis pimi delik boslugu', r.outputPinMinClearance_mm, -0.01, 'mm', 'Cikis pimleri delik cidarina carpmamali');
   chkGe('Geometri: Ic et (merkez - cikis deligi)', innerWeb_mm, 1.8, 'mm', 'Merkez rulman yatagi ile cikis deligi arasi minimum et');
   chkGe('Geometri: Dis et (cikis deligi - dis dibi)', outerWeb_mm, 1.8, 'mm', 'Cikis deligi ile sikloid dis dibi arasi minimum et');
   chkGe('Geometri: Cikis delikleri arasi et', adjacentHoleWeb_mm, 1.8, 'mm', 'Komsu cikis delikleri arasi kopru et kalinligi');
@@ -761,6 +1000,8 @@ function computeStageCore(inp, stageLabel, checkCamWall = true) {
   chkGe('Rulman: Eksantrik rulman L10', Math.min(r.centerL10h, 1e8), inp.lifeHours, 'h', centerBearing.designation);
   chkGe('Rulman: Cikis ana rulman L10', Math.min(r.outputL10h, 1e8), inp.lifeHours, 'h', outputBearing.designation);
   chkLe('Mukavemet: Cikis tasiyici kesme', r.outputShaftTau_MPa, shaftSteel.tauAllow_MPa / inp.safety, 'MPa', `Min mil capi Ø${r.outputShaftMinD.toFixed(1)} mm`);
+  chkGe('Civata: ISO 898-1 (12.9) kesme emniyeti', r.boltHousing.sfBoltShear, 1.5, 'x', `${r.boltHousing.nBolts}x ${r.boltHousing.metricLabel}, sikma=${r.boltHousing.tighteningTorque_Nm.toFixed(1)} Nm`);
+  chkGe('Govde: Duvar ve kapak emniyeti', r.boltHousing.sfHousing, inp.safety, 'x', `Duvar=${inp.housingWall_mm} mm, Taban=${inp.baseThickness_mm} mm`);
 
   r.checks = checks;
   return r;
@@ -768,6 +1009,7 @@ function computeStageCore(inp, stageLabel, checkCamWall = true) {
 
 export function computeDesign(rawInp) {
   const inp = { ...STAGE2_DEFAULTS, ...rawInp };
+  if (inp.useArcminBacklash !== false) applyCycloidalBacklash(inp);
   if (inp.autoBearings) autoSelectBearings(inp);
 
   if (!inp.tandemMode) {
@@ -796,14 +1038,31 @@ export function computeDesign(rawInp) {
     r.bom = bom;
 
     const bad = r.checks.filter(c => !c.ok).length;
+    const gChk = evaluateGeometryGuard('cycloidal', inp, r);
+    const verdictReasons = [];
+    if (gChk.blocked || bad > 0) {
+      r.verdict = 'BASARISIZ';
+      verdictReasons.push(`${bad} muhendislik/geometri kontrolu sinir disinda.`);
+    } else if (r.backlashTarget_arcmin <= 0.01) {
+      r.verdict = 'KOSULLU';
+      verdictReasons.push('0 arcmin teorik sifir bosluk secildi: EHL yag filmi ve imalat toleransi icin on yukleme/secmeli montaj gereklidir.');
+    } else {
+      r.verdict = 'KOSULLU';
+      verdictReasons.push('Tum on tasarim kontrolleri (Hertz, DIN 743 vM, ISO 281, ISO 898-1) basarili; uretim oncesi prototip & FEA dogrulamasi gerekir.');
+    }
+    r.verdictReasons = verdictReasons;
+
     r.report = [
       'CYCLOREDUCTO 2.0 - SIKLOIDAL REDUKTOR MUHENDISLIK RAPORU',
+      `KARAR: ${r.verdict} — ${verdictReasons.join(' ')}`,
       'Tasarim: Dr. Iskender OZKUL (2026)',
       '-----------------------------------------------------------------',
       DISCLAIMER_SHORT_TR,
       '=================================================================',
       `Preset / Tasarim : ${inp.presetName}`,
-      `Calisma          : T2=${inp.torqueOut_Nm} Nm, n1=${inp.n1_rpm} rpm, KA=${inp.appFactor}, SF=${inp.safety}, Omur=${inp.lifeHours} h`,
+      `Calisma          : T2=${inp.torqueOut_Nm} Nm, n1=${inp.n1_rpm} rpm, KA=${inp.appFactor}, SF=${inp.safety}, Fa=${inp.axialLoad_N || 0} N, Omur=${inp.lifeHours} h`,
+      `Bosluk (Backlash): Hedef=${r.backlashTarget_arcmin.toFixed(2)} arcmin | Teorik CAD=${r.nominalBacklash_arcmin.toFixed(2)} arcmin (dr=${r.dr.toFixed(3)} mm, c_out=${inp.outputHoleClearance_mm.toFixed(3)} mm)`,
+      'Not              : Uretimde CNC/taslama toleranslari nedeniyle fiziksel bosluk +1.5..4 arcmin sapma gosterebilir.',
       '',
       '1. SIKLOIDAL GEOMETRI VE DELIK ANALIZI',
       `  Zp=${r.zp} | Zc=${r.zc} | k=${r.toothDiff} | Tahvil i=${r.stageRatio.toFixed(3)}:1 | Cift Disk=${inp.dualDisc ? 'EVET' : 'HAYIR'}`,
@@ -814,19 +1073,14 @@ export function computeDesign(rawInp) {
       `  Etler -> Ic=${r.innerWeb_mm.toFixed(2)} mm | Dis=${r.outerWeb_mm.toFixed(2)} mm | Ara=${r.adjacentHoleWeb_mm.toFixed(2)} mm | Pim araligi=${r.pinChordGap_mm.toFixed(2)} mm`,
       `  360° Kinematik Bosluk -> Disk1=${r.disc1MinPinClearance_mm.toFixed(4)} mm | Disk2=${r.disc2MinPinClearance_mm.toFixed(4)} mm | Cikis=${r.outputPinMinClearance_mm.toFixed(4)} mm`,
       '',
-      '2. KASA VE EKSENEL STACKUP',
-      `  Motor: ${r.motorMount.name} (Mil Ø${inp.inputShaftDia_mm} mm) | Kasa OD Ø${(2 * r.housingOuterR).toFixed(1)} mm | Yukseklik ${st.totalHeight.toFixed(1)} mm`,
-      `  Tek disk kutlesi: ${r.discMass_g.toFixed(1)} g`,
+      '2. RULMAN OMURLERI (ISO 281:2007 & ISO 76:2006 — GERCEK BAGIL HIZ + 1500 d/d MOTOR REFERANSI)',
+      ...r.bearingRows.map(b => `  * ${b.roleName} [${b.designation}, C=${b.c_kN}kN, C0=${b.c0_kN}kN, P=${b.P_N.toFixed(0)}N @ ${b.nAt1500_rpm.toFixed(0)}rpm(1500 motor)]: ${formatLife1500Summary(b)} | s0=${b.s0.toFixed(2)}`),
       '',
-      '3. KUVVETLER, MUKAVEMET VE RULMAN OMURLERI',
-      `  T2_tasarim=${r.t2_Nmm.toFixed(0)} Nmm | Fmax_pim=${r.fmax_N.toFixed(1)} N | F_cikis=${r.foutPin_N.toFixed(1)} N`,
-      `  Hertz p0 (dis)=${r.hertz_p0.toFixed(0)} MPa | Hertz p0 (cikis)=${r.hertz_outPin_p0.toFixed(0)} MPa`,
-      `  Eksantrik mil vM=${r.shaftVonMises_MPa.toFixed(1)} MPa | Eksantrik L10=${r.centerL10h.toFixed(0)} h | Cikis L10=${r.outputL10h.toFixed(0)} h`,
+      '3. KRITIK ELEMAN MALZEME, MIL, SAC/GOVDE & CIVATA ANALIZI',
+      ...r.materialRows.map(m => `  * [${m.ok ? 'OK' : 'HATA'}] ${m.part}: ${m.calcStress} / ${m.limitStress} (SF=${m.sf}) — ${m.material} [${m.standard}] | ${m.note}`),
       '',
       '4. KONTROL LISTESI',
       ...r.checks.map(c => `  [${c.ok ? 'OK  ' : 'HATA'}] ${c.name}: ${c.value.toFixed(3)}${c.unit} (limit ${c.limit.toFixed(3)}${c.unit}) - ${c.detail}`),
-      '',
-      bad === 0 ? 'SONUC: TUM KONTROLLER ONAYLANDI.' : `SONUC: ${bad} ADET HATA/UYARI VAR.`,
       '',
       DISCLAIMER_TR
     ].join('\n');
@@ -918,6 +1172,19 @@ export function computeDesign(rawInp) {
   st2.totalHeight = Math.max(st2.coverZ1, st2.outputHubZ1);
 
   const combinedChecks = [...r1.checks, ...r2.checks];
+  const interRow = computeBearingLifeTable(
+    interBearing, r1.fmax_N * 0.85, 0, 1.0,
+    Math.max(0.05, inp.n1_rpm / i1), 1500.0 / i1, '[Ara] Diyafram Rulmani'
+  );
+  const k2Rows = (r2.bearingRows || []).map(b => {
+    const scale1500 = 1500.0 / Math.max(0.1, inp.n1_rpm);
+    return computeBearingLifeTable(
+      CATALOG.findBearing(b.designation), b.Fr_N, b.Fa_N, 1.0,
+      b.nActual_rpm, b.nActual_rpm * scale1500, b.roleName
+    );
+  });
+  const allBearingRows = [...(r1.bearingRows || []), interRow, ...k2Rows];
+  const badT = combinedChecks.filter(c => !c.ok).length;
   const r = {
     ...r1,
     isTandem: true,
@@ -934,6 +1201,13 @@ export function computeDesign(rawInp) {
     st2,
     totalHeight_mm: st2.totalHeight,
     checks: combinedChecks,
+    bearingRows: allBearingRows,
+    materialRows: [...(r1.materialRows || []), ...(r2.materialRows || [])],
+    boltHousing: r2.boltHousing,
+    nominalBacklash_arcmin: (r1.nominalBacklash_arcmin / i2) + r2.nominalBacklash_arcmin,
+    backlashTarget_arcmin: Number.isFinite(Number(inp.backlash_arcmin)) ? Math.max(0, Number(inp.backlash_arcmin)) : r2.backlashTarget_arcmin,
+    verdict: badT > 0 ? 'BASARISIZ' : 'KOSULLU',
+    verdictReasons: badT > 0 ? [`${badT} tandem kontrolu basarisiz.`] : ['Tandem 2-kademeli on tasarim kontrolleri tamamlandi; nihai FEA ve prototip testi gereklidir.'],
     kinematicVerified: r1.kinematicVerified && r2.kinematicVerified,
   };
 
@@ -980,7 +1254,10 @@ export function computeDesign(rawInp) {
     'KONTROL LISTESI (K1 + K2):',
     ...combinedChecks.map(c => `  [${c.ok ? 'OK  ' : 'HATA'}] ${c.name}: ${c.value.toFixed(3)}${c.unit} (limit ${c.limit.toFixed(3)}${c.unit})`),
     '',
-    bad === 0 ? 'SONUC: TUM TANDEM (K1 + K2) KONTROLLERI ONAYLANDI.' : `SONUC: ${bad} ADET HATA/UYARI VAR.`,
+    'RULMAN OMURLERI (ISO 281:2007 — 1500 d/d MOTOR REFERANSI):',
+    ...allBearingRows.map(b => `  * ${b.roleName} [${b.designation}]: ${formatLife1500Summary(b)}`),
+    '',
+    bad === 0 ? `KARAR: ${r.verdict} — TUM TANDEM (K1 + K2) ON TASARIM KONTROLLERI ONAYLANDI.` : `KARAR: BASARISIZ — ${bad} ADET HATA/UYARI VAR.`,
     '',
     DISCLAIMER_TR
   ].join('\n');
@@ -1268,4 +1545,121 @@ export function autoFixGeometry(driveType, rawInp) {
   }
 
   return inp;
+}
+
+export function sizeByTorque(driveType, rawInp) {
+  let inp = { ...rawInp };
+  const matDisc = CATALOG.findMaterial(inp.discSteelName);
+  const matShaft = CATALOG.findMaterial(inp.shaftSteelName);
+  const ka = Math.max(1.0, Number(inp.appFactor) || 1.5);
+  const sf = Math.max(1.2, Number(inp.safety) || 1.5);
+  const t2_Nmm = Math.max(1000, (Number(inp.torqueOut_Nm) || 20) * 1000.0 * ka);
+
+  if (driveType === 'planetary') {
+    const zs = Math.max(12, Math.round(inp.zs || 18));
+    const zp = Math.max(12, Math.round(inp.zp || 27));
+    const np = Math.max(2, Math.min(6, Math.round(inp.np || 3)));
+    const zr = zs + 2 * zp;
+    const ratio = 1.0 + zr / zs;
+    const t1_Nmm = t2_Nmm / (ratio * 0.96);
+    const dShaftMin = Math.cbrt((16.0 * t1_Nmm * 1.35 * sf) / (Math.PI * matShaft.tauAllow_MPa));
+    const modules = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0];
+    let chosenM = modules[modules.length - 1];
+    let chosenB = Math.round(12 * chosenM);
+    for (const m of modules) {
+      const rpS = 0.5 * m * zs;
+      if (dShaftMin * 0.5 >= rpS - 1.5 * m) continue;
+      const orbR = 0.5 * m * (zs + zp);
+      const b = Math.max(10, Math.round(11 * m));
+      const kG = np >= 4 ? 1.2 : 1.12;
+      const ft = (t2_Nmm * kG) / (np * orbR * 2.0);
+      const yF = 0.30 + Math.min(0.18, (zs - 14) * 0.008);
+      const sigB = ft / (b * m * yF);
+      const zE = Math.sqrt(1.0 / (Math.PI * (2.0 * (1.0 - matDisc.nu * matDisc.nu) / matDisc.e_MPa)));
+      const aRad = ((inp.pressureAngle_deg || 20) * Math.PI) / 180.0;
+      const u = zp / zs;
+      const sigH = zE * Math.sqrt((ft / (b * 2.0 * rpS)) * ((u + 1) / u) * (2.0 / Math.sin(2.0 * aRad)));
+      if (sigB <= matDisc.sigmaAllow_MPa / sf && sigH <= matDisc.p0Allow_MPa) {
+        chosenM = m;
+        chosenB = b;
+        break;
+      }
+    }
+    inp.module_mm = chosenM;
+    inp.faceWidth_mm = chosenB;
+    inp.inputShaftDia_mm = Math.max(Math.ceil(dShaftMin * 2) / 2, inp.inputShaftDia_mm || 5.0);
+    inp.housingWall_mm = Math.max(6.0, Math.round((4.5 + chosenM * 2.0) * 2) / 2);
+    inp.baseThickness_mm = Math.max(8.0, Math.round((5.0 + chosenB * 0.25) * 2) / 2);
+    inp.coverThickness_mm = Math.max(9.0, inp.baseThickness_mm + 1.0);
+    inp = autoFixGeometry('planetary', inp);
+    return {
+      input: inp,
+      summary: `T2=${inp.torqueOut_Nm} Nm icin secildi: DIN 780 modul m=${chosenM} mm, dis genisligi b=${chosenB} mm, mil Ø${inp.inputShaftDia_mm} mm, duvar=${inp.housingWall_mm} mm.`
+    };
+  }
+
+  if (driveType === 'strainwave') {
+    const zf = Math.max(60, Math.round(inp.zf || 100));
+    const ratio = zf * 0.5;
+    const t1_Nmm = t2_Nmm / (ratio * 0.85);
+    const dShaftMin = Math.cbrt((16.0 * t1_Nmm * 1.35 * sf) / (Math.PI * matShaft.tauAllow_MPa));
+    const mods = [0.35, 0.45, 0.5, 0.6, 0.75, 0.9, 1.0, 1.25];
+    let chM = 0.5, chT = 0.65, chL = 28;
+    for (const m of mods) {
+      const r0 = 0.5 * m * zf;
+      if (r0 <= dShaftMin * 0.5 + 8.0) continue;
+      const tReq = Math.max(0.45, t2_Nmm / (2.0 * Math.PI * r0 * r0 * (matDisc.tauAllow_MPa / sf)));
+      const tCand = Math.min(Math.round(Math.max(0.55, r0 * 0.028) * 20) / 20, Math.round(tReq * 1.35 * 20) / 20);
+      const sigBend = (3.0 * matDisc.e_MPa * Math.max(0.5, tCand) * m) / (r0 * r0);
+      if (tCand >= tReq && sigBend <= matDisc.sigmaAllow_MPa * 1.15) {
+        chM = m;
+        chT = Math.max(0.5, tCand);
+        chL = Math.max(20, Math.round(0.55 * 2 * r0));
+        break;
+      }
+    }
+    inp.module_mm = chM;
+    inp.wallThickness_mm = chT;
+    inp.cupLength_mm = chL;
+    inp.toothWidth_mm = Math.max(6, Math.round(chL * 0.30));
+    inp.inputShaftDia_mm = Math.max(Math.ceil(dShaftMin * 2) / 2, inp.inputShaftDia_mm || 5.0);
+    inp.housingWall_mm = Math.max(6.0, Math.round((4.5 + chM * 4.0) * 2) / 2);
+    inp = autoFixGeometry('strainwave', inp);
+    return {
+      input: inp,
+      summary: `T2=${inp.torqueOut_Nm} Nm icin secildi: m=${inp.module_mm} mm, kap et=${inp.wallThickness_mm} mm, boy L=${inp.cupLength_mm} mm, mil Ø${inp.inputShaftDia_mm} mm.`
+    };
+  }
+
+  // Cycloidal Torque Sizing
+  const zp = Math.max(8, Math.round(inp.pins || 30));
+  const k = Math.min(2, Math.max(1, Math.round(inp.toothDiff || 1)));
+  const ratio = (zp - k) / k;
+  const t1_Nmm = t2_Nmm / (ratio * 0.86);
+  const dShaftMin = Math.cbrt((16.0 * t1_Nmm * 1.35 * sf) / (Math.PI * matShaft.tauAllow_MPa));
+  inp.inputShaftDia_mm = Math.max(Math.ceil(dShaftMin * 2) / 2, inp.inputShaftDia_mm || 5.0);
+
+  // Estimate required Rw & discWidth to keep Hertz within p0Allow
+  let candRw = Math.max(28, Number(inp.ringPitchRadius_mm) || 35);
+  let candB = Math.max(5, Number(inp.discWidth_mm) || 5);
+  for (let iter = 0; iter < 14; iter++) {
+    const fMax = (0.55 * t2_Nmm) / (0.45 * zp * candRw);
+    const estHertz = 0.418 * Math.sqrt((fMax / Math.max(3, candB)) * matDisc.e_MPa * (1.0 / Math.max(2, Number(inp.ringPinDia_mm || 5) * 0.5) + 0.35));
+    if (estHertz <= matDisc.p0Allow_MPa * 0.92) break;
+    candRw = Math.round((candRw + 4.0) * 2) / 2;
+    candB = Math.round((candB + 0.5) * 2) / 2;
+  }
+  inp.ringPitchRadius_mm = candRw;
+  inp.discWidth_mm = Math.min(18, candB);
+  inp.eccentricity_mm = Math.max(0.6, Math.round(((0.80 * k * candRw) / zp) * 20) / 20);
+  inp.housingWall_mm = Math.max(6.0, Math.round((4.5 + candRw * 0.04) * 2) / 2);
+  inp.baseThickness_mm = Math.max(8.0, Math.round((5.5 + candB * 0.4) * 2) / 2);
+  inp.coverThickness_mm = Math.max(9.0, inp.baseThickness_mm + 1.0);
+  inp.autoBearings = true;
+  autoSelectBearings(inp);
+  inp = autoFixGeometry('cycloidal', inp);
+  return {
+    input: inp,
+    summary: `T2=${inp.torqueOut_Nm} Nm icin secildi: Rw=${inp.ringPitchRadius_mm} mm, e=${inp.eccentricity_mm} mm, b=${inp.discWidth_mm} mm, mil Ø${inp.inputShaftDia_mm} mm, merkez=${inp.centerBearingName}, cikis=${inp.outputBearingName}.`
+  };
 }

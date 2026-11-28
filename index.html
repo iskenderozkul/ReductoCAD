@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CycloReducto 2.0 Web — Sikloidal, Planet &amp; Gerinim Dalgali Disli CAD</title>
-  <link rel="stylesheet" href="./docs/style.css">
+  <link rel="stylesheet" href="./docs/style.css?v=20261128">
   <script type="importmap">
   {
     "imports": {
@@ -19,8 +19,11 @@
     <div class="brand">CycloReducto 2.0 Web <span>Dr. İskender ÖZKUL</span></div>
     <label for="cboPreset" class="preset-label">Preset:</label>
     <select id="cboPreset"></select>
-    <button id="btnCalc" class="primary">HESAPLA &amp; DOGRULA</button>
+    <button id="btnCheck" class="primary" title="Girilen olculeri kinematik, mukavemet, oversize ve ISO standartlarina gore denetle">1. Olculeri Denetle</button>
+    <button id="btnBuild" class="success" title="Denetlenen parametrelerle 3B montaji ve animasyonu olustur">2. Parcayi Olustur</button>
+    <button id="btnSizeTorque" title="Hedef torka gore dis modulu, mil, duvar et kalinligi ve rulmanlari otomatik sec">⚙️ Torka Gore Boyutlandir</button>
     <button id="btnDownloadZip" class="success">TUM PAKETI INDIR (.ZIP: STEP+SW2020+FUSION+STL+DXF)</button>
+    <span id="dirtyBadge" class="dirty-badge" style="display:none">Degisiklik var — Once Denetle!</span>
     <div class="spacer"></div>
     <button id="btnTheme" title="Acik / Koyu Tema">🌙 Koyu Tema</button>
     <a class="btn-link" href="https://github.com/iskenderozkul/cycloidal-drive" target="_blank" rel="noopener">GitHub Repo</a>
@@ -54,6 +57,7 @@
           <div id="tabPerf" class="tab-pane active">
             <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="torqueOut_Nm" type="number" step="0.5" min="0.5"></div>
             <div class="field-row"><label>Motor Devri n1 [rpm]</label><input id="n1_rpm" type="number" step="10" min="1"></div>
+            <div class="field-row"><label title="Cikis miline etkiyen dis eksenel kuvvet (ISO 281 X*Fr + Y*Fa)">Dis Eksenel Yuk Fa [N]</label><input id="axialLoad_N" type="number" step="50" min="0"></div>
             <div class="field-row"><label>Hedef Omur [saat]</label><input id="lifeHours" type="number" step="500" min="100"></div>
             <div class="field-row"><label>Emniyet Katsayisi SF</label><input id="safety" type="number" step="0.1" min="1"></div>
             <div class="field-row"><label>Kullanim Faktoru KA</label><input id="appFactor" type="number" step="0.05" min="1"></div>
@@ -72,6 +76,13 @@
             <label class="check-row" title="Aktif edildiginde sabit pim yerine uyan ticari minyatur rulman secilir"><input id="useBearingRollers" type="checkbox"> Sabit pim olarak RULMAN kullan</label>
             <div class="field-row"><label title="Sert sabit pim dis capi Dp = 2*rp [mm]">Sert Sabit Pim Capi [mm]</label><input id="ringPinDia_mm" type="number" step="0.5" min="2"></div>
             <div class="field-row"><label title="Montaj/yaglama icin dis profil radyal boslugu [mm]">Profil Boslugu dr [mm]</label><input id="profileClearance_mm" type="number" step="0.01" min="0"></div>
+            <div class="field-row">
+              <label title="Hedef cikis acisal boslugu [arcmin]. 0 = Teorik sifir bosluk (EHL yag filmi/tolerans gerektirir)">Hedef Bosluk [arcmin]</label>
+              <div class="input-with-btn">
+                <input id="backlash_arcmin" type="number" step="0.5" min="0" max="60">
+                <button id="btnZeroBacklashCyc" type="button" class="mini-zero-btn" title="Teorik 0 arcmin bosluk ayarla">0</button>
+              </div>
+            </div>
             <button id="btnSuggestRw" class="helper-btn">K1 ~ 0.85 icin Onerilen Rw Hesapla</button>
 
             <details class="param-guide" open>
@@ -224,12 +235,20 @@
         <div class="side-body">
           <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="pl_torqueOut_Nm" type="number" step="1" min="1"></div>
           <div class="field-row"><label>Giris Devri n1 [rpm]</label><input id="pl_n1_rpm" type="number" step="50" min="10"></div>
+          <div class="field-row"><label title="Cikis miline etkiyen dis eksenel kuvvet (ISO 281)">Dis Eksenel Yuk Fa [N]</label><input id="pl_axialLoad_N" type="number" step="50" min="0"></div>
           <div class="field-row"><label>Gunes Dis Sayisi Zs</label><input id="pl_zs" type="number" step="1" min="12" max="60"></div>
           <div class="field-row"><label>Planet Dis Sayisi Zp</label><input id="pl_zp" type="number" step="1" min="12" max="80"></div>
           <div class="field-row"><label>Planet Adedi Np</label><input id="pl_np" type="number" step="1" min="2" max="6"></div>
           <div class="field-row"><label>Modul m [mm]</label><input id="pl_module_mm" type="number" step="0.05" min="0.5" max="5"></div>
           <div class="field-row"><label>Basinc Acisi [°]</label><input id="pl_pressureAngle_deg" type="number" step="0.5" min="14.5" max="25"></div>
           <div class="field-row"><label>Dis Genisligi b [mm]</label><input id="pl_faceWidth_mm" type="number" step="1" min="4"></div>
+          <div class="field-row">
+            <label title="Hedef cikis acisal boslugu [arcmin]. 0 = Teorik sifir bosluk (ISO 6336-1 uyarisi)">Hedef Bosluk [arcmin]</label>
+            <div class="input-with-btn">
+              <input id="pl_backlash_arcmin" type="number" step="0.5" min="0" max="60">
+              <button id="btnZeroBacklashPl" type="button" class="mini-zero-btn" title="Teorik 0 arcmin bosluk ayarla">0</button>
+            </div>
+          </div>
           <div class="field-row"><label>Motor Arayuzu</label><select id="pl_motorMountName"></select></div>
           <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="pl_inputShaftDia_mm" type="number" step="0.5" min="3"></div>
           <div class="field-row"><label>Kasa Et Payi [mm]</label><input id="pl_housingWall_mm" type="number" step="0.5" min="3"></div>
@@ -271,11 +290,19 @@
         <div class="side-body">
           <div class="field-row"><label>Cikis Torku T2 [Nm]</label><input id="sw_torqueOut_Nm" type="number" step="1" min="1"></div>
           <div class="field-row"><label>Giris Devri n1 [rpm]</label><input id="sw_n1_rpm" type="number" step="50" min="10"></div>
+          <div class="field-row"><label title="Cikis miline etkiyen dis eksenel kuvvet (ISO 281)">Dis Eksenel Yuk Fa [N]</label><input id="sw_axialLoad_N" type="number" step="50" min="0"></div>
           <div class="field-row"><label>Esnek Dis Sayisi Zf (cift)</label><input id="sw_zf" type="number" step="2" min="40" max="240"></div>
           <div class="field-row"><label>Dis Modulu m [mm]</label><input id="sw_module_mm" type="number" step="0.05" min="0.25" max="2"></div>
           <div class="field-row"><label>Esnek Kap Boyu L [mm]</label><input id="sw_cupLength_mm" type="number" step="1" min="16"></div>
           <div class="field-row"><label>Kap Et Kalinligi t [mm]</label><input id="sw_wallThickness_mm" type="number" step="0.05" min="0.35" max="3"></div>
           <div class="field-row"><label>Disli Yuz Genisligi [mm]</label><input id="sw_toothWidth_mm" type="number" step="0.5" min="4"></div>
+          <div class="field-row">
+            <label title="Hedef cikis acisal boslugu [arcmin]. 0 = Teorik sifir bosluk">Hedef Bosluk [arcmin]</label>
+            <div class="input-with-btn">
+              <input id="sw_backlash_arcmin" type="number" step="0.5" min="0" max="30">
+              <button id="btnZeroBacklashSw" type="button" class="mini-zero-btn" title="Teorik 0 arcmin bosluk ayarla">0</button>
+            </div>
+          </div>
           <div class="field-row"><label>Motor Arayuzu</label><select id="sw_motorMountName"></select></div>
           <div class="field-row"><label>Giris Mili Capi [mm]</label><input id="sw_inputShaftDia_mm" type="number" step="0.5" min="3"></div>
           <div class="field-row"><label>Kasa Et Payi [mm]</label><input id="sw_housingWall_mm" type="number" step="0.5" min="3"></div>
@@ -336,14 +363,25 @@
             <div class="tb-sep"></div>
             <label class="inline">Patlatma: <input id="rngExplode" type="range" min="0" max="100" value="0" style="width:85px"> <span id="lblExplode">0%</span></label>
             <button id="btn3dFit">Sigdir</button>
-            <button id="btn3dIso">Izometrik</button>
-            <button id="btn3dTop">Ustten</button>
-            <button id="btn3dFront">Onden</button>
-            <button id="btn3dProj" title="Perspektif / Ortografik Kamera (Temas Kontrolu)">Ortografik</button>
+            <button id="btn3dTop" title="Ustten Ortografik (+Z)">Ust</button>
+            <button id="btn3dBottom" title="Alttan Ortografik (-Z)">Alt</button>
+            <button id="btn3dFront" title="Onden Ortografik (-Y)">On</button>
+            <button id="btn3dBack" title="Arkadan Ortografik (+Y)">Arka</button>
+            <button id="btn3dLeft" title="Soldan Ortografik (-X)">Sol</button>
+            <button id="btn3dRight" title="Sagdan Ortografik (+X)">Sag</button>
+            <select id="sel3dCorner" title="4 Kose Perspektif (Izometrik) Gorunusu">
+              <option value="iso_fr">Kose: On-Sag (Izo 1)</option>
+              <option value="iso_fl">Kose: On-Sol (Izo 2)</option>
+              <option value="iso_br">Kose: Arka-Sag (Izo 3)</option>
+              <option value="iso_bl">Kose: Arka-Sol (Izo 4)</option>
+            </select>
+            <button id="btn3dProj" title="Perspektif / Ortografik Kamera (Temas Kontrolu)">Perspektif</button>
             <button id="btn3dPng">PNG</button>
           </div>
           <div class="toolbar toolbar-sub">
             <span id="lbl3dSelected" class="sel-pill">Secili: (Parca tiklayin)</span>
+            <button id="btn3dSelectAll" title="Tum parcalari sec">Hepsini Sec</button>
+            <button id="btn3dClearSel" title="Secimi temizle">Secimi Temizle</button>
             <button id="btn3dHideSel" disabled>Sakla / Goster</button>
             <button id="btn3dIsolate" disabled>Izole Et</button>
             <button id="btn3dShowAll">Tumunu Goster</button>
@@ -357,6 +395,7 @@
                 <option value="0.12">12%</option>
               </select>
             </label>
+            <button id="btn3dTransAll" title="Tum montaji seffaf yap (%25)">Hepsini Seffaf</button>
             <button id="btn3dXray">Kasa Seffaf</button>
             <button id="btn3dSolidAll">Hepsi Kati</button>
             <button id="btn3dEdges" class="active">Kenarlar</button>
@@ -381,7 +420,12 @@
               </div>
             </div>
             <aside class="parts-drawer">
-              <h4 id="partsHeader">Parcalar &amp; Gorunurluk</h4>
+              <div class="tree-header">
+                <h4 id="partsHeader">Urun Hayat Agaci</h4>
+                <button id="btn3dImport" class="tree-import-btn" title="Disaridan .stl veya .obj parcasi ekle">+ STL/OBJ</button>
+                <input id="file3dImport" type="file" accept=".stl,.obj" style="display:none">
+              </div>
+              <div id="treeRootTitle" class="tree-root">📦 Montaj Agaci</div>
               <div id="partsList"></div>
             </aside>
           </div>
@@ -428,9 +472,24 @@
 
         <div id="viewData" class="view-pane">
           <div class="data-scroll">
+            <div id="verdictBanner" class="verdict-banner cond">Hazirlaniyor...</div>
             <div class="card">
               <h3>Parametrik CAD &amp; Uretim Dosyalari (STEP AP214 / SolidWorks 2020+ / Fusion 360 / FreeCAD / STL / DXF)</h3>
               <div id="dlGrid" class="dl-grid"></div>
+            </div>
+            <div class="card">
+              <h3>Rulman Omru Analizi (ISO 281:2007 &amp; ISO 76:2006 — Gercek Bagil Hiz &amp; 1500 d/d Motor Referansi)</h3>
+              <table class="grid">
+                <thead><tr><th>Rulman / Gorev</th><th>C / C0 [kN]</th><th>Yuk P [N] &amp; Hiz</th><th>L10 [Milyon Devir]</th><th>1500 d/d Saat</th><th>1500 d/d Gun / Ay / Yil (7/24 &amp; 8s Vardiya)</th><th>Statik s0</th></tr></thead>
+                <tbody id="bearingLifeBody"></tbody>
+              </table>
+            </div>
+            <div class="card">
+              <h3>Kritik Eleman Malzeme, Mil, Sac/Govde &amp; Civata Analizi (ISO 6336 / DIN 743 / ISO 898-1 / Hertz)</h3>
+              <table class="grid">
+                <thead><tr><th>Eleman</th><th>Malzeme / Standart</th><th>Hesaplanan</th><th>Izin Verilen</th><th>Emniyet</th><th>Durum</th><th>Gerekce / Not</th></tr></thead>
+                <tbody id="materialBody"></tbody>
+              </table>
             </div>
             <div class="card">
               <h3>Muhendislik ve Kinematik Kontroller</h3>
@@ -464,6 +523,6 @@
     </div>
   </div>
 
-  <script type="module" src="./docs/app.js"></script>
+  <script type="module" src="./docs/app.js?v=20261128"></script>
 </body>
 </html>

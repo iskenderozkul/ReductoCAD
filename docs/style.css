@@ -769,6 +769,103 @@ body.theme-dark .param-guide summary { color: var(--accent); }
   margin-bottom: 10px;
 }
 
+.dirty-badge {
+  background: var(--warn-bg);
+  border: 1px solid var(--warn-border);
+  color: var(--warn-text);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.input-with-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 128px;
+}
+.input-with-btn input[type="number"] {
+  flex: 1;
+  min-width: 0;
+  width: auto !important;
+}
+.mini-zero-btn {
+  height: 27px;
+  padding: 0 8px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--panel-alt);
+  color: var(--accent-strong);
+  font-weight: 700;
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.mini-zero-btn:hover { background: var(--accent-soft); border-color: var(--accent); }
+
+.tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.tree-header h4 { margin: 0; }
+.tree-import-btn {
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  border: 1px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+body.theme-dark .tree-import-btn { color: var(--accent); }
+
+.tree-root {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text);
+  padding: 4px 6px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border-soft);
+  border-radius: 5px;
+  margin-bottom: 6px;
+}
+
+.tree-chk { cursor: pointer; flex-shrink: 0; }
+.tree-color {
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.part-sub {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.verdict-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-weight: 700;
+  font-size: 12.5px;
+  border: 1px solid var(--border);
+}
+.verdict-banner.ok { background: #dcfce7; border-color: #16a34a; color: #166534; }
+.verdict-banner.cond { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+.verdict-banner.err { background: #fee2e2; border-color: #dc2626; color: #991b1b; }
+
 .modal-backdrop {
   position: fixed;
   inset: 0;

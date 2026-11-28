@@ -1,7 +1,14 @@
 // CycloReducto 2.0 — Planetary Gearbox Solver, Involute B-Rep & 2D Animator
 // Author: Dr. Iskender OZKUL (2026)
 
-import { CATALOG, DISCLAIMER_SHORT_TR, DISCLAIMER_TR } from '../engine.js';
+import {
+  CATALOG,
+  DISCLAIMER_SHORT_TR,
+  DISCLAIMER_TR,
+  computeBearingLifeTable,
+  computeBoltAndHousingCheck,
+  formatLife1500Summary
+} from '../engine.js';
 import {
   addCapFace,
   addPrism,
@@ -36,6 +43,11 @@ export const PLANETARY_PRESETS = {
     coverThickness_mm: 9.0,
     housingBoltCount: 6,
     housingBoltDia_mm: 4.5,
+    backlash_arcmin: 4.0,
+    axialLoad_N: 0.0,
+    safety: 1.5,
+    appFactor: 1.25,
+    lifeHours: 10000,
     discSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)',
     shaftSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)'
   },
@@ -58,24 +70,31 @@ export const PLANETARY_PRESETS = {
     coverThickness_mm: 10.0,
     housingBoltCount: 8,
     housingBoltDia_mm: 5.5,
+    backlash_arcmin: 4.0,
+    axialLoad_N: 0.0,
+    safety: 1.5,
+    appFactor: 1.25,
+    lifeHours: 10000,
     discSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)',
     shaftSteelName: '42CrMo4 (Induksiyon Sert, 58 HRC)'
   }
 };
 
-export function involuteGear2D(z, m, alphaDeg, isInternal = false, phaseRad = 0, ccw = true) {
+export function involuteGear2D(z, m, alphaDeg, isInternal = false, phaseRad = 0, ccw = true, backlashLinearMm = 0) {
   const alpha = (alphaDeg * Math.PI) / 180.0;
   const rp = 0.5 * m * z;
   const rb = rp * Math.cos(alpha);
   const invA = Math.tan(alpha) - alpha;
   const pitchStep = (2.0 * Math.PI) / z;
+  const halfBacklashRad = Math.max(0, Number(backlashLinearMm) || 0) / (4.0 * Math.max(0.5, rp));
   const pts = [];
+  const steps = 10;
 
   if (!isInternal) {
-    const ra = rp + 0.95 * m;
-    const rf = Math.max(0.55 * rb, rp - 1.2 * m);
+    const ra = rp + 0.98 * m;
+    const rf = Math.max(0.55 * rb, rp - 1.22 * m);
     const rStart = Math.max(rf, rb * 1.0005);
-    const psiP = (Math.PI / (2.0 * z)) * 0.97;
+    const psiP = Math.max(pitchStep * 0.12, (Math.PI / (2.0 * z)) - halfBacklashRad);
     const psiB = psiP + invA;
     const psiRoot = Math.min(pitchStep * 0.46, psiB * 1.15);
 
@@ -88,7 +107,6 @@ export function involuteGear2D(z, m, alphaDeg, isInternal = false, phaseRad = 0,
       const c = k * pitchStep + phaseRad;
       pts.push({ r: rf, a: c - psiRoot });
       if (rf < rb) pts.push({ r: rb, a: c - psiB });
-      const steps = 4;
       for (let s = 0; s <= steps; s++) {
         const r = rStart + ((ra - rStart) * s) / steps;
         pts.push({ r, a: c - thetaAtR(r) });
@@ -101,20 +119,17 @@ export function involuteGear2D(z, m, alphaDeg, isInternal = false, phaseRad = 0,
       pts.push({ r: rf, a: c + psiRoot });
     }
   } else {
-    // Internal gear boundary (material outside this closed cavity loop)
-    // Center k=0 is an internal SPACE centered at phaseRad
-    const ri = Math.max(rb + 0.15 * m, rp - 0.85 * m);
-    const ro = rp + 1.2 * m;
-    const spaceP = (Math.PI / (2.0 * z)) * 1.03;
+    // Internal gear boundary (ISO 21771-1/2 internal space centered at phaseRad)
+    const ri = Math.max(rb + 0.12 * m, rp - 0.88 * m);
+    const ro = rp + 1.22 * m;
+    const spaceP = Math.min(pitchStep * 0.42, (Math.PI / (2.0 * z)) + halfBacklashRad);
     const spaceAtR = r => {
       const phi = Math.acos(Math.min(1.0, rb / Math.max(r, rb)));
       return spaceP + invA - (Math.tan(phi) - phi);
     };
-    const steps = 4;
     for (let k = 0; k < z; k++) {
       const c = k * pitchStep + phaseRad;
-      // Ascending inner tip -> outer root on left flank of space k
-      const tipHalfLeft = Math.min(pitchStep * 0.45, spaceAtR(ri) * 1.02);
+      const tipHalfLeft = Math.min(pitchStep * 0.46, spaceAtR(ri) * 1.02);
       pts.push({ r: ri, a: c - tipHalfLeft });
       for (let s = 0; s <= steps; s++) {
         const r = ri + ((ro - ri) * s) / steps;
@@ -192,12 +207,140 @@ export function computePlanetary(rawInp) {
 
   const planetPinR = Math.max(2.5, Math.min(rpP * 0.38, (rpP - 1.25 * m) * 0.45));
   const outBearing = CATALOG.ballBearings.find(br => br.bore >= Math.max(15, orbitR * 0.55) && br.od * 0.5 < roR - 1.5) || CATALOG.findBearing('6804-2RS');
+  const planetBearing = CATALOG.ballBearings.find(br => br.bore >= Math.round(planetPinR * 2) && br.od * 0.5 < rpP - 1.5 * m) || CATALOG.findBearing('MR74-2RS');
 
-  const sunProfile = involuteGear2D(zs, m, alphaDeg, false, 0, true);
+  // Output angular backlash -> carrier-referred tangential play j_t = orbitR * theta_rad
+  const backlashTarget_arcmin = Math.max(0, Number(inp.backlash_arcmin ?? 4.0));
+  const j_rad = (backlashTarget_arcmin * Math.PI) / 10800.0;
+  const backlashLinear_mm = orbitR * j_rad;
+  const sunContactBiasRad = 0.5 * backlashLinear_mm / Math.max(0.5, rpS);
+
+  const sunProfile = involuteGear2D(zs, m, alphaDeg, false, 0, true, backlashLinear_mm);
   const planetPhase0 = Math.PI * (1.0 - 1.0 / zp);
-  const planetProfile0 = involuteGear2D(zp, m, alphaDeg, false, 0, true);
+  const planetProfile0 = involuteGear2D(zp, m, alphaDeg, false, 0, true, backlashLinear_mm);
   const ringSpacePhase = (zp % 2 === 1) ? 0.0 : Math.PI / zr;
-  const ringCavity = involuteGear2D(zr, m, alphaDeg, true, ringSpacePhase, false);
+  const ringCavity = involuteGear2D(zr, m, alphaDeg, true, ringSpacePhase, false, backlashLinear_mm);
+
+  // Measure actual geometric Sun-Planet & Planet-Ring mesh clearance at driving contact bias
+  const segDist = (pt, a, b) => {
+    const vx = b.x - a.x, vy = b.y - a.y;
+    const t = Math.max(0, Math.min(1, ((pt.x - a.x) * vx + (pt.y - a.y) * vy) / Math.max(1e-12, vx * vx + vy * vy)));
+    return Math.hypot(pt.x - (a.x + t * vx), pt.y - (a.y + t * vy));
+  };
+  const cb = Math.cos(sunContactBiasRad), sb = Math.sin(sunContactBiasRad);
+  const cp0 = Math.cos(planetPhase0), sp0 = Math.sin(planetPhase0);
+  const p0World = planetProfile0.map(p => ({ x: cp0 * p.x - sp0 * p.y + orbitR, y: sp0 * p.x + cp0 * p.y }));
+  let minSunPlanetGap_mm = Infinity;
+  for (const s of sunProfile) {
+    if (s.x < rpS - 2 * m) continue;
+    const sx = cb * s.x - sb * s.y, sy = sb * s.x + cb * s.y;
+    for (let i = 0; i < p0World.length; i++) {
+      const d = segDist({ x: sx, y: sy }, p0World[i], p0World[(i + 1) % p0World.length]);
+      if (d < minSunPlanetGap_mm) minSunPlanetGap_mm = d;
+    }
+  }
+  let minPlanetRingGap_mm = Infinity;
+  for (const p of p0World) {
+    if (p.x < orbitR) continue;
+    for (let i = 0; i < ringCavity.length; i++) {
+      const d = segDist(p, ringCavity[i], ringCavity[(i + 1) % ringCavity.length]);
+      if (d < minPlanetRingGap_mm) minPlanetRingGap_mm = d;
+    }
+  }
+
+  // Bearings (ISO 281 + ISO 76) at true relative speeds & 1500 rpm reference
+  const nCarrier_user = Math.max(0.05, n2_rpm);
+  const nCarrier_1500 = 1500.0 / totalRatio;
+  const nPlanetRel_user = (zr / zp) * nCarrier_user;
+  const nPlanetRel_1500 = (zr / zp) * nCarrier_1500;
+  const ka = Math.max(1.0, Number(inp.appFactor) || 1.25);
+  const sf = Math.max(1.0, Number(inp.safety) || 1.5);
+  const axialLoad = Math.max(0, Number(inp.axialLoad_N) || 0);
+  // ftPerPlanet_N is nominal; apply KA once here via computeBearingLifeTable
+  const Fr_planet = Math.max(10, 2.0 * ftPerPlanet_N);
+  const Fr_out = Math.max(10, ftPerPlanet_N * 0.85);
+  const bearingRows = [
+    computeBearingLifeTable(planetBearing, Fr_planet, 0, ka, nPlanetRel_user, nPlanetRel_1500, 'Planet Pimi Rulmani (adet)'),
+    computeBearingLifeTable(outBearing, Fr_out, axialLoad, ka, nCarrier_user, nCarrier_1500, 'Cikis Tasiyici Ana Rulmani')
+  ];
+
+  // Shafts & Bolts & Housing
+  const t1_des_Nmm = (inp.torqueOut_Nm * ka * 1000.0) / (totalRatio * 0.96);
+  const t2_des_Nmm = inp.torqueOut_Nm * ka * 1000.0;
+  const dShaftIn = Math.max(3.0, inp.inputShaftDia_mm);
+  const tauSunShaft_MPa = (16.0 * t1_des_Nmm * 1.35) / (Math.PI * Math.pow(dShaftIn, 3));
+  const inputShaftMinD = Math.cbrt((16.0 * t1_des_Nmm * 1.35 * sf) / (Math.PI * shaftSteel.tauAllow_MPa));
+  const pinArea = Math.PI * planetPinR * planetPinR;
+  const tauPin_MPa = Fr_planet / pinArea;
+  const sigPin_MPa = (Fr_planet * (b * 0.6)) / ((Math.PI * Math.pow(planetPinR * 2, 3)) / 32.0);
+  const boltHousing = computeBoltAndHousingCheck(
+    t2_des_Nmm, inp.housingBoltCount, inp.housingBoltDia_mm, boltCircleR,
+    inp.housingWall_mm, inp.baseThickness_mm, inp.coverThickness_mm,
+    Fr_planet * np * 0.5, axialLoad, discSteel
+  );
+
+  const stdModules = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0];
+  let recMod = m;
+  for (const candM of stdModules) {
+    const rS = 0.5 * candM * zs;
+    const oR = 0.5 * candM * (zs + zp);
+    const ftC = (t2_des_Nmm * kGamma) / Math.max(1e-3, np * oR) * 0.5;
+    const sigBC = ftC / (Math.max(8, 11 * candM) * candM * lewisY);
+    if (sigBC <= discSteel.sigmaAllow_MPa / sf && rS - 1.35 * candM > dShaftIn * 0.5 + 0.8) { recMod = candM; break; }
+  }
+
+  const materialRows = [
+    {
+      part: 'Gunes & Planet Disliler',
+      material: discSteel.name,
+      standard: 'ISO 6336-2/3 (on tasarim) & ISO 21771',
+      calcStress: `${sigmaBend_MPa.toFixed(1)} / ${sigmaHertz_MPa.toFixed(0)} MPa`,
+      limitStress: `${(discSteel.sigmaAllow_MPa / sf).toFixed(0)} / ${discSteel.p0Allow_MPa} MPa`,
+      sf: Math.min((discSteel.sigmaAllow_MPa / sf) / Math.max(0.1, sigmaBend_MPa), discSteel.p0Allow_MPa / Math.max(1, sigmaHertz_MPa)).toFixed(2),
+      ok: sigmaBend_MPa <= discSteel.sigmaAllow_MPa / sf && sigmaHertz_MPa <= discSteel.p0Allow_MPa,
+      note: `Secilen m=${m} mm (Torka gore onerilen min m=${recMod} mm), b=${b} mm`
+    },
+    {
+      part: 'Giris Gunes Mili',
+      material: shaftSteel.name,
+      standard: 'DIN 743 (Kt=1.35)',
+      calcStress: `${tauSunShaft_MPa.toFixed(1)} MPa`,
+      limitStress: `${(shaftSteel.tauAllow_MPa / sf).toFixed(0)} MPa`,
+      sf: ((shaftSteel.tauAllow_MPa / sf) / Math.max(0.1, tauSunShaft_MPa)).toFixed(2),
+      ok: tauSunShaft_MPa <= shaftSteel.tauAllow_MPa / sf,
+      note: `Min mil Ø${inputShaftMinD.toFixed(1)} mm <= secilen Ø${dShaftIn} mm`
+    },
+    {
+      part: `Planet Pimleri (${np}x)`,
+      material: shaftSteel.name,
+      standard: 'Kesme + Egilme',
+      calcStress: `${Math.hypot(sigPin_MPa, tauPin_MPa * 1.73).toFixed(1)} MPa`,
+      limitStress: `${(shaftSteel.sigmaAllow_MPa / sf).toFixed(0)} MPa`,
+      sf: ((shaftSteel.sigmaAllow_MPa / sf) / Math.max(0.1, Math.hypot(sigPin_MPa, tauPin_MPa * 1.73))).toFixed(2),
+      ok: Math.hypot(sigPin_MPa, tauPin_MPa * 1.73) <= shaftSteel.sigmaAllow_MPa / sf,
+      note: `Ø${(2 * planetPinR).toFixed(1)} mm planet pimi`
+    },
+    {
+      part: 'Cember Govde & Kapak',
+      material: discSteel.name,
+      standard: 'Cember gerilmesi + plaka egilme',
+      calcStress: `${Math.max(boltHousing.sigmaWall_MPa, boltHousing.sigmaPlate_MPa).toFixed(1)} MPa`,
+      limitStress: `${(boltHousing.housingYield_MPa / sf).toFixed(0)} MPa`,
+      sf: (boltHousing.sfHousing / sf).toFixed(2),
+      ok: boltHousing.sfHousing >= sf,
+      note: `Et payi ${inp.housingWall_mm} mm, kapak ${inp.coverThickness_mm} mm`
+    },
+    {
+      part: `Kasa Civatalari (${boltHousing.nBolts}x ${boltHousing.metricLabel})`,
+      material: '12.9 Celik (ISO 898-1)',
+      standard: 'ISO 898-1:2013',
+      calcStress: `${boltHousing.tauBolt_MPa.toFixed(1)} MPa`,
+      limitStress: `${boltHousing.tauLimit_MPa.toFixed(0)} MPa`,
+      sf: boltHousing.sfBoltShear.toFixed(2),
+      ok: boltHousing.sfBoltShear >= 1.5,
+      note: `Onerilen sikma torku: ${boltHousing.tighteningTorque_Nm.toFixed(1)} Nm`
+    }
+  ];
 
   const checks = [
     {
@@ -241,14 +384,43 @@ export function computePlanetary(rawInp) {
       detail: `Gunes/planet dis koku egilme (Ft=${ftPerPlanet_N.toFixed(1)} N)`
     },
     {
+      name: 'Dis Yanak Temasi & Bosluk (ISO 21771-2)',
+      value: Math.max(minSunPlanetGap_mm, minPlanetRingGap_mm),
+      limit: Math.max(0.015, backlashLinear_mm * 0.65 + 0.025),
+      unit: 'mm',
+      ok: minSunPlanetGap_mm <= Math.max(0.015, backlashLinear_mm * 0.65 + 0.025) && minPlanetRingGap_mm <= Math.max(0.015, backlashLinear_mm * 0.65 + 0.025),
+      detail: `Gunes-Planet=${minSunPlanetGap_mm.toFixed(4)} mm | Planet-Cember=${minPlanetRingGap_mm.toFixed(4)} mm (Hedef=${backlashTarget_arcmin.toFixed(1)} arcmin)`
+    },
+    {
       name: 'Hertz Temas Gerilmesi (sigma_H)',
       value: sigmaHertz_MPa,
       limit: discSteel.p0Allow_MPa,
       unit: 'MPa',
       ok: sigmaHertz_MPa <= discSteel.p0Allow_MPa,
-      detail: `Involute dis temas yuzeyi basinci`
+      detail: `Involute dis temas yuzeyi basinci (ISO 6336-2 on tasarim)`
+    },
+    {
+      name: 'Civata Emniyeti (ISO 898-1 12.9)',
+      value: boltHousing.sfBoltShear,
+      limit: 1.5,
+      unit: 'x',
+      ok: boltHousing.sfBoltShear >= 1.5,
+      detail: `${boltHousing.nBolts}x ${boltHousing.metricLabel}, sikma=${boltHousing.tighteningTorque_Nm.toFixed(1)} Nm`
     }
   ];
+
+  const badChecks = checks.filter(c => !c.ok).length;
+  let verdict = 'KOSULLU';
+  const verdictReasons = [];
+  if (badChecks > 0) {
+    verdict = 'BASARISIZ';
+    verdictReasons.push(`${badChecks} muhendislik/geometri kontrolu basarisiz.`);
+  } else if (backlashTarget_arcmin <= 0.01) {
+    verdict = 'KOSULLU';
+    verdictReasons.push('0 arcmin secildi: ISO 6336-1 sifir boslukta disli kapasitesini kapsam disi birakir; EHL yaglama zarı ve imalat toleransi gerekir.');
+  } else {
+    verdictReasons.push('ISO 21771 & basitleştirilmiş ISO 6336/281/743 on tasarim kontrolleri gecti (tam Kv/KHbeta analizi icin FEA onerilir).');
+  }
 
   const bom = [
     { itemNo: 1, partName: '01 Sabit Cember Disli Govdesi (Ring Gear)', qty: 1, material: discSteel.name, dimensions: `Zr=${zr}, m=${m}, OD=${(2 * housingOuterR).toFixed(1)}mm` },
@@ -257,18 +429,26 @@ export function computePlanetary(rawInp) {
     { itemNo: 4, partName: '04 Planet Tasiyici (Carrier)', qty: 1, material: shaftSteel.name, dimensions: `${np} pimli R_orb=${orbitR.toFixed(2)}mm` },
     { itemNo: 5, partName: '05 Ust Kapak & Cikis Rulman Yatagi', qty: 1, material: discSteel.name, dimensions: `H_kapak=${inp.coverThickness_mm}mm` },
     { itemNo: 6, partName: '06 Cikis Ana Rulmani', qty: 1, material: outBearing.designation, dimensions: `Ø${outBearing.bore}xØ${outBearing.od}x${outBearing.width}mm` },
-    { itemNo: 7, partName: `Kasa Civatalari (M${Math.max(3, Math.round(inp.housingBoltDia_mm))})`, qty: inp.housingBoltCount, material: '12.9 Celik', dimensions: `BCD Ø${(2 * boltCircleR).toFixed(1)}mm` }
+    { itemNo: 7, partName: `Kasa Civatalari (${boltHousing.metricLabel})`, qty: inp.housingBoltCount, material: '12.9 Celik (ISO 898-1)', dimensions: `BCD Ø${(2 * boltCircleR).toFixed(1)}mm, ${boltHousing.tighteningTorque_Nm.toFixed(1)} Nm` }
   ];
 
   const report = [
     DISCLAIMER_SHORT_TR,
     '',
     '=== CYCLOREDUCTO 2.0 — PLANET REDUKTOR MUHENDISLIK RAPORU ===',
+    `KARAR: ${verdict} — ${verdictReasons.join(' ')}`,
+    'Standartlar: ISO 21771-1/2 (geometri/bosluk), ISO 6336-2/3 (on tasarim), ISO 281:2007 & ISO 76:2006 (rulman), DIN 743 (mil), ISO 898-1 (civata)',
     `Tahvil Orani i = 1 + Zr/Zs = ${totalRatio.toFixed(3)}:1 | Cikis Devri n2 = ${n2_rpm.toFixed(1)} rpm`,
-    `Gunes Zs=${zs}, Planet Zp=${zp} (${np} adet), Cember Zr=${zr}, Modul m=${m}mm, Basinc Acisi=${alphaDeg}°`,
-    `Yuz Genisligi b=${b}mm, Yörünge Yaricapi R_orb=${orbitR.toFixed(2)}mm, Kasa Ø${(2 * housingOuterR).toFixed(1)} x ${totalHeight_mm.toFixed(1)} mm`,
-    `T2=${inp.torqueOut_Nm} Nm | T1~=${t1_Nm.toFixed(2)} Nm | Planet Basi Kuvvet Ft=${ftPerPlanet_N.toFixed(1)} N`,
-    `Egilme Gerilmesi=${sigmaBend_MPa.toFixed(1)} MPa | Hertz=${sigmaHertz_MPa.toFixed(1)} MPa | Kavrama=${epsAlpha.toFixed(2)}`,
+    `Gunes Zs=${zs}, Planet Zp=${zp} (${np} adet), Cember Zr=${zr}, Modul m=${m}mm (Onerilen min: ${recMod}mm), Basinc Acisi=${alphaDeg}°`,
+    `Yuz Genisligi b=${b}mm, Yorunge Yaricapi R_orb=${orbitR.toFixed(2)}mm, Kasa Ø${(2 * housingOuterR).toFixed(1)} x ${totalHeight_mm.toFixed(1)} mm`,
+    `Hedef Bosluk=${backlashTarget_arcmin.toFixed(2)} arcmin (Teorik j_t=${backlashLinear_mm.toFixed(4)} mm) | Yanak Mesafesi S-P=${minSunPlanetGap_mm.toFixed(4)} mm, P-R=${minPlanetRingGap_mm.toFixed(4)} mm`,
+    `T2=${inp.torqueOut_Nm} Nm | KA=${ka} | T1~=${t1_Nm.toFixed(2)} Nm | Planet Basi Kuvvet Ft=${ftPerPlanet_N.toFixed(1)} N`,
+    '',
+    '--- RULMAN OMURLERI (ISO 281:2007 — GERCEK BAGIL HIZ + 1500 d/d REFERANS) ---',
+    ...bearingRows.map(br => `  * ${br.roleName} [${br.designation}, C=${br.c_kN}kN, C0=${br.c0_kN}kN, P=${br.P_N.toFixed(0)}N @ ${br.nAt1500_rpm.toFixed(0)}rpm]: ${formatLife1500Summary(br)} | s0=${br.s0.toFixed(2)}`),
+    '',
+    '--- KRITIK ELEMAN MALZEME & MUKAVEMET ---',
+    ...materialRows.map(mr => `  * [${mr.ok ? 'OK' : 'HATA'}] ${mr.part}: ${mr.calcStress} / ${mr.limitStress} (SF=${mr.sf}) — ${mr.material} [${mr.standard}] | ${mr.note}`),
     '',
     '--- KONTROLLER ---',
     ...checks.map(c => `[${c.ok ? 'OK' : 'HATA'}] ${c.name}: ${c.value.toFixed(2)} ${c.unit} (Limit ${c.limit.toFixed(2)}) — ${c.detail}`),
@@ -284,9 +464,22 @@ export function computePlanetary(rawInp) {
     shorteningRatio_K1: epsAlpha,
     rpS, rpP, rpR, raS, raP, riR, roR,
     orbitR, planetPhase0, ringSpacePhase,
+    sunContactBiasRad,
+    backlashTarget_arcmin,
+    nominalBacklash_arcmin: backlashTarget_arcmin,
+    backlashLinear_mm,
+    minSunPlanetGap_mm,
+    minPlanetRingGap_mm,
     sunProfile, planetProfile0, ringCavity,
     discSteel, shaftSteel, motorMount: mm,
     outputBearing: outBearing,
+    planetBearing,
+    bearingRows,
+    materialRows,
+    boltHousing,
+    recommendedModule_mm: recMod,
+    verdict,
+    verdictReasons,
     housingOuterR,
     commonHousingOuterR: housingOuterR,
     housingBoltCircleR: boltCircleR,
@@ -590,7 +783,8 @@ export function drawPlanetary2D(ctx, inp, r, w, h, phi, zoom, pan, opts) {
   }
 
   if (opts.showDisc1) {
-    traceLoop(r.sunProfile, phi, 0, 0);
+    const sunRot = phi + (r.sunContactBiasRad || 0);
+    traceLoop(r.sunProfile, sunRot, 0, 0);
     ctx.fillStyle = 'rgba(217, 119, 6, 0.35)';
     ctx.strokeStyle = '#b45309';
     ctx.lineWidth = 1.6;
