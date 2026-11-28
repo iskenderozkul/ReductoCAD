@@ -8,14 +8,14 @@ import {
   evaluateGeometryGuard,
   pickFittingRollerBearing,
   sizeByTorque
-} from './engine.js?v=20261128d';
+} from './engine.js?v=20261128e';
 import {
   exportCadGuideTxt,
   exportFreeCadScript,
   exportFusion360Script,
   exportSolidWorks2020Macro,
   exportSolidWorksEquations
-} from './parametric_cad.js?v=20261128d';
+} from './parametric_cad.js?v=20261128e';
 import {
   buildAssembly,
   buildFullPackageEntries,
@@ -32,11 +32,11 @@ import {
   exportPartStep,
   exportStlBinary,
   scallopedRing2D
-} from './cad.js?v=20261128d';
-import { buildRichReportHtml, exportStandaloneReportHtml } from './report_view.js?v=20261128d';
-import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js?v=20261128d';
-import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js?v=20261128d';
-import { Viewer3D } from './viewer3d.js?v=20261128d';
+} from './cad.js?v=20261128e';
+import { buildRichReportHtml, exportStandaloneReportHtml } from './report_view.js?v=20261128e';
+import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js?v=20261128e';
+import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js?v=20261128e';
+import { Viewer3D } from './viewer3d.js?v=20261128e';
 
 const $ = id => document.getElementById(id);
 
@@ -1160,7 +1160,7 @@ function renderOutputs(populateTree = true) {
     }
   }
   addDl('bom.csv (RFC 4180)', () => downloadBlob('bom.csv', () => exportBomCsv(r), 'text/csv', true));
-  addDl('engineering_report.html (Formullu Rapor)', () => downloadBlob(`cycloreducto_${currentDrive}_hesap_raporu.html`, () => exportStandaloneReportHtml(currentDrive, currentInp, r), 'text/html;charset=utf-8', true), true);
+  addDl('engineering_report.html (Formullu Rapor)', () => downloadBlob(`reductocad_${currentDrive}_hesap_raporu.html`, () => exportStandaloneReportHtml(currentDrive, currentInp, r), 'text/html;charset=utf-8', true), true);
   addDl('report.txt (Duz Metin)', () => downloadBlob('report.txt', r.report, 'text/plain;charset=utf-8', true));
 }
 
@@ -1576,7 +1576,7 @@ function setupEvents() {
   $('btnDownloadHtmlReport')?.addEventListener('click', () => {
     if (!currentCalc?.result) return;
     downloadBlob(
-      `cycloreducto_${currentDrive}_hesap_raporu.html`,
+      `reductocad_${currentDrive}_hesap_raporu.html`,
       () => exportStandaloneReportHtml(currentDrive, currentInp, currentCalc.result),
       'text/html;charset=utf-8',
       true
@@ -1618,10 +1618,10 @@ function setupEvents() {
     if (!entries.length) return;
     const r = currentCalc.result;
     const slug =
-      currentDrive === 'planetary' ? `cycloreducto_planet_${r.totalRatio.toFixed(1)}to1` :
-      currentDrive === 'strainwave' ? `cycloreducto_strainwave_${r.totalRatio.toFixed(0)}to1` :
-      r.isTandem ? `cycloreducto_tandem_${r.totalRatio.toFixed(0)}to1` :
-      `cycloreducto_Zp${r.zp}_e${r.e}_Rw${r.rw}`;
+      currentDrive === 'planetary' ? `reductocad_planet_${r.totalRatio.toFixed(1)}to1` :
+      currentDrive === 'strainwave' ? `reductocad_strainwave_${r.totalRatio.toFixed(0)}to1` :
+      r.isTandem ? `reductocad_tandem_${r.totalRatio.toFixed(0)}to1` :
+      `reductocad_Zp${r.zp}_e${r.e}_Rw${r.rw}`;
     downloadBlob(`${slug}.zip`, () => buildZip(entries), 'application/zip');
     $('exportModal')?.classList.remove('open');
   });
@@ -1680,7 +1680,7 @@ function setupEvents() {
     if (!viewer3d) return;
     const a = document.createElement('a');
     a.href = viewer3d.capturePng();
-    a.download = `cycloreducto_${currentDrive}_3d.png`;
+    a.download = `reductocad_${currentDrive}_3d.png`;
     a.click();
   });
 

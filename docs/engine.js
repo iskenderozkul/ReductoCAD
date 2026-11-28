@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Engineering Calculation, Single & Two-Stage (Tandem) Cycloidal Engine & 360° Kinematic Verifier
+// ReductoCAD — Engineering Calculation, Single & Two-Stage (Tandem) Cycloidal Engine & 360° Kinematic Verifier
 // Author: Dr. Iskender OZKUL (2026)
 
 export const DISCLAIMER_SHORT_TR =
@@ -1053,7 +1053,7 @@ export function computeDesign(rawInp) {
     r.verdictReasons = verdictReasons;
 
     r.report = [
-      'CYCLOREDUCTO 2.0 - SIKLOIDAL REDUKTOR MUHENDISLIK RAPORU',
+      'REDUCTOCAD - SIKLOIDAL REDUKTOR MUHENDISLIK RAPORU',
       `KARAR: ${r.verdict} — ${verdictReasons.join(' ')}`,
       'Tasarim: Dr. Iskender OZKUL (2026)',
       '-----------------------------------------------------------------',
@@ -1237,7 +1237,7 @@ export function computeDesign(rawInp) {
 
   const bad = combinedChecks.filter(c => !c.ok).length;
   r.report = [
-    'CYCLOREDUCTO 2.0 - TANDEM (2 KADEMELI) SIKLOIDAL REDUKTOR RAPORU',
+    'REDUCTOCAD - TANDEM (2 KADEMELI) SIKLOIDAL REDUKTOR RAPORU',
     'Tasarim: Dr. Iskender OZKUL (2026)',
     '-----------------------------------------------------------------',
     DISCLAIMER_SHORT_TR,

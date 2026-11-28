@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Publication-Grade Equation-Typeset Engineering Calculation Report
+// ReductoCAD — Publication-Grade Equation-Typeset Engineering Calculation Report
 // Author: Dr. Iskender OZKUL (2026)
 
 import { DISCLAIMER_SHORT_TR, DISCLAIMER_TR, formatLife1500Summary } from './engine.js';
@@ -159,7 +159,7 @@ export function buildRichReportHtml(driveType, inp, r) {
   // Cover & KPI
   parts.push(`
     <div class="doc-cover">
-      <div class="doc-kicker">CycloReducto 2.0 — Muhendislik Hesaplama Foyu (Dr. Iskender OZKUL)</div>
+      <div class="doc-kicker">ReductoCAD — Muhendislik Hesaplama Foyu (Dr. Iskender OZKUL)</div>
       <h2 class="doc-title">${esc(archTitle)}</h2>
       <div class="doc-meta-row">
         <span><b>Preset / Tasarim:</b> ${esc(inp.presetName || 'Ozel Tasarim')}</span>
@@ -469,7 +469,7 @@ export function buildRichReportHtml(driveType, inp, r) {
 }
 
 export function exportStandaloneReportHtml(driveType, inp, r) {
-  const title = `CycloReducto 2.0 — ${driveType.toUpperCase()} Muhendislik Hesaplama Raporu`;
+  const title = `ReductoCAD — ${driveType.toUpperCase()} Muhendislik Hesaplama Raporu`;
   const body = buildRichReportHtml(driveType, inp, r);
   return `<!DOCTYPE html>
 <html lang="tr">

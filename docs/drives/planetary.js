@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Planetary Gearbox Solver, Involute B-Rep & 2D Animator
+// ReductoCAD — Planetary Gearbox Solver, Involute B-Rep & 2D Animator
 // Author: Dr. Iskender OZKUL (2026)
 
 import {
@@ -435,7 +435,7 @@ export function computePlanetary(rawInp) {
   const report = [
     DISCLAIMER_SHORT_TR,
     '',
-    '=== CYCLOREDUCTO 2.0 — PLANET REDUKTOR MUHENDISLIK RAPORU ===',
+    '=== REDUCTOCAD — PLANET REDUKTOR MUHENDISLIK RAPORU ===',
     `KARAR: ${verdict} — ${verdictReasons.join(' ')}`,
     'Standartlar: ISO 21771-1/2 (geometri/bosluk), ISO 6336-2/3 (on tasarim), ISO 281:2007 & ISO 76:2006 (rulman), DIN 743 (mil), ISO 898-1 (civata)',
     `Tahvil Orani i = 1 + Zr/Zs = ${totalRatio.toFixed(3)}:1 | Cikis Devri n2 = ${n2_rpm.toFixed(1)} rpm`,

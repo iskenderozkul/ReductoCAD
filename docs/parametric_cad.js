@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Native Editable Parametric CAD Generators
+// ReductoCAD — Native Editable Parametric CAD Generators
 // SolidWorks 2020+ VBA Macro (.bas), SolidWorks Equations (.txt),
 // Autodesk Fusion 360 Python API (.py), and FreeCAD Parametric Python (.py)
 // Author: Dr. Iskender OZKUL (2026)
@@ -56,7 +56,7 @@ export function exportSolidWorksEquations(asm) {
   const inp = asm.input;
   const r = asm.result;
   const lines = [
-    "' CycloReducto 2.0 - SolidWorks 2020+ Global Variables & Equations",
+    "' ReductoCAD - SolidWorks 2020+ Global Variables & Equations",
     "' DISCLAIMER: Educational & preliminary design only. NO LIABILITY.",
     "' Import: SolidWorks -> Tools -> Equations -> Import...",
     ""
@@ -196,7 +196,7 @@ export function exportSolidWorks2020Macro(asm) {
   }
 
   const macro = [
-    `' CycloReducto 2.0 - SolidWorks 2020+ Native Parametric VBA Macro (${partTitle})`,
+    `' ReductoCAD - SolidWorks 2020+ Native Parametric VBA Macro (${partTitle})`,
     `' Compatible with SolidWorks 2020, 2021, 2022, 2023, 2024, 2025, 2026`,
     `' HOW TO RUN: Tools -> Macro -> Run (or New/Edit -> Paste & F5) -> Save as .SLDPRT`,
     `' DISCLAIMER: Educational / preliminary design only. NO LIABILITY.`,
@@ -245,7 +245,7 @@ export function exportSolidWorks2020Macro(asm) {
     ``,
     `  swModel.ForceRebuild3 True`,
     `  swModel.ViewZoomtofit2`,
-    `  MsgBox "CycloReducto parametric part (${partTitle}) built! Save as SolidWorks .SLDPRT.", vbInformation`,
+    `  MsgBox "ReductoCAD parametric part (${partTitle}) built! Save as SolidWorks .SLDPRT.", vbInformation`,
     `End Sub`
   ];
   return cleanAscii(macro.join('\r\n'));
@@ -259,7 +259,7 @@ export function exportFusion360Script(asm) {
   const profPts = profilePtsForDrive(asm);
 
   const lines = [
-    '# CycloReducto 2.0 - Autodesk Fusion 360 Parametric Python API Script',
+    '# ReductoCAD - Autodesk Fusion 360 Parametric Python API Script',
     '# HOW TO RUN: Utilities -> Scripts and Add-Ins -> (+) Create or Run this .py script',
     '# Creates native Fusion 360 User Parameters, Sketches, Extrudes & editable Timeline.',
     '# DISCLAIMER: Educational / preliminary design only. NO LIABILITY.',
@@ -412,7 +412,7 @@ export function exportFusion360Script(asm) {
   }
 
   lines.push(
-    `        ui.messageBox("CycloReducto parametric geometry created successfully!\\nEdit dimensions anytime via Modify -> Change Parameters.")`,
+    `        ui.messageBox("ReductoCAD parametric geometry created successfully!\\nEdit dimensions anytime via Modify -> Change Parameters.")`,
     '    except Exception:',
     '        if ui:',
     '            ui.messageBox("Error running script:\\n" + traceback.format_exc())'
@@ -428,7 +428,7 @@ export function exportFreeCadScript(asm) {
   const profPts = profilePtsForDrive(asm);
 
   const lines = [
-    '# CycloReducto 2.0 - FreeCAD Parametric Python B-Rep Script',
+    '# ReductoCAD - FreeCAD Parametric Python B-Rep Script',
     '# HOW TO RUN: FreeCAD -> Macro -> Execute macro (or open in Python console)',
     '# Builds native editable B-Rep solids + Spreadsheet Parameters.',
     '# DISCLAIMER: Educational / preliminary design only. NO LIABILITY.',
@@ -437,7 +437,7 @@ export function exportFreeCadScript(asm) {
     'import FreeCAD as App',
     'import Part',
     '',
-    'doc = App.newDocument("CycloReducto_Parametric")',
+    'doc = App.newDocument("ReductoCAD_Parametric")',
     'sheet = doc.addObject("Spreadsheet::Sheet", "Parameters")',
     '',
     'def set_p(row, name, val):',
@@ -507,7 +507,7 @@ export function exportCadGuideTxt(asm) {
   const drive = asm.driveType || asm.result?.driveType || 'cycloidal';
   return cleanAscii([
     '========================================================================',
-    'CYCLOREDUCTO 2.0 - SOLIDWORKS 2020+, FUSION 360 & FREECAD KULLANIM REHBERI',
+    'REDUCTOCAD - SOLIDWORKS 2020+, FUSION 360 & FREECAD KULLANIM REHBERI',
     '========================================================================',
     'UYARI: Egitim ve on tasarim amaclidir. Hicbir uretim/kullanim sorumlulugu kabul edilmez.',
     '',

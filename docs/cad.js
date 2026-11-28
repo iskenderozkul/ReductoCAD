@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Watertight 3D B-Rep Builder (Single & Tandem 2-Stage), Validator, Binary STL, STEP AP214, DXF & Pure-JS ZIP
+// ReductoCAD — Watertight 3D B-Rep Builder (Single & Tandem 2-Stage), Validator, Binary STL, STEP AP214, DXF & Pure-JS ZIP
 // Author: Dr. Iskender OZKUL (2026)
 
 import { DISCLAIMER_SHORT_TR } from './engine.js';
@@ -849,7 +849,7 @@ export function validateMesh(name, triangles) {
   };
 }
 
-export function exportStlBinary(triangles, headerText = 'CycloReducto 2.0') {
+export function exportStlBinary(triangles, headerText = 'ReductoCAD') {
   const valid = [];
   for (const [a, b, c] of triangles) {
     const cr = pt3Cross(pt3Sub(b, a), pt3Sub(c, a));
@@ -880,7 +880,7 @@ export function exportAssemblyStl(asm) {
     const o = p.assembledOffset;
     for (const [a, b, c] of p.triangles) merged.push([pt3Add(a, o), pt3Add(b, o), pt3Add(c, o)]);
   }
-  return exportStlBinary(merged, 'CycloReducto 2.0 Full Assembly - No Warranty');
+  return exportStlBinary(merged, 'ReductoCAD Full Assembly - No Warranty');
 }
 
 function stepFmt(v) {
@@ -942,8 +942,8 @@ function writeStepCore(fileName, prodId, prodName, partEntries) {
   const lines = [
     'ISO-10303-21;',
     'HEADER;',
-    `FILE_DESCRIPTION(('CycloReducto 2.0 - ${prodName} - EDUCATIONAL/PRELIMINARY ONLY, NO LIABILITY'),'2;1');`,
-    `FILE_NAME('${fileName}','${new Date().toISOString().slice(0, 19)}',('Dr. Iskender OZKUL 2026'),('CycloReducto 2.0'),'CycloReducto 2.0','CycloReducto 2.0','');`,
+    `FILE_DESCRIPTION(('ReductoCAD - ${prodName} - EDUCATIONAL/PRELIMINARY ONLY, NO LIABILITY'),'2;1');`,
+    `FILE_NAME('${fileName}','${new Date().toISOString().slice(0, 19)}',('Dr. Iskender OZKUL 2026'),('ReductoCAD'),'ReductoCAD','ReductoCAD','');`,
     "FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 }'));",
     'ENDSEC;',
     'DATA;'
@@ -1060,8 +1060,8 @@ export function exportPartStep(part) {
 export function exportAssemblyStep(asm) {
   return writeStepCore(
     '00_full_assembly.step',
-    'cycloidal_assembly',
-    'CycloReducto 2.0 Full Reducer Assembly',
+    'reductocad_assembly',
+    'ReductoCAD Full Reducer Assembly',
     asm.parts.map(p => ({ part: p, offset: p.assembledOffset }))
   );
 }
@@ -1334,7 +1334,7 @@ export function buildFullPackageEntries(asm, opts = null) {
   const files = [];
   if (sel.stlParts || sel.stepParts) {
     for (const p of parts) {
-      if (sel.stlParts) files.push({ name: `stl/${p.fileSlug}.stl`, data: exportStlBinary(p.triangles, `CycloReducto 2.0 - ${p.fileSlug}`) });
+      if (sel.stlParts) files.push({ name: `stl/${p.fileSlug}.stl`, data: exportStlBinary(p.triangles, `ReductoCAD - ${p.fileSlug}`) });
       if (sel.stepParts) files.push({ name: `step/${p.fileSlug}.step`, data: exportPartStep(p) });
     }
   }

@@ -1,4 +1,4 @@
-name: Deploy CycloReducto 2.0 Web to GitHub Pages
+name: Deploy ReductoCAD Web to GitHub Pages
 
 on:
   push:

@@ -1259,6 +1259,21 @@ body.theme-dark .exp-summary { color: var(--accent); }
   color: var(--muted) !important;
 }
 
+.file-proto-warn {
+  background: #fee2e2;
+  color: #991b1b;
+  border-bottom: 2px solid #dc2626;
+  padding: 7px 14px;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.file-proto-warn code {
+  background: rgba(153, 27, 27, 0.12);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
 /* Word-Equation Rich Engineering Calculation Report */
 .report-card-head {
   display: flex;

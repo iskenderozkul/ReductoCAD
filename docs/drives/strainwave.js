@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Strain Wave Gear Solver, Elastic Cup B-Rep & 2D/3D Animator
+// ReductoCAD — Strain Wave Gear Solver, Elastic Cup B-Rep & 2D/3D Animator
 // Author: Dr. Iskender OZKUL (2026)
 
 import {
@@ -329,7 +329,7 @@ export function computeStrainWave(rawInp) {
   const report = [
     DISCLAIMER_SHORT_TR,
     '',
-    '=== CYCLOREDUCTO 2.0 — GERINIM DALGALI DISLI (STRAIN WAVE GEAR) RAPORU ===',
+    '=== REDUCTOCAD — GERINIM DALGALI DISLI (STRAIN WAVE GEAR) RAPORU ===',
     `KARAR: ${verdict} — ${verdictReasons.join(' ')}`,
     'Standartlar: ISO 281:2007 & ISO 76:2006 (rulman), DIN 743 (mil), ISO 898-1 (civata), ince kabuk yorulma/diyafram FEA gereksinimi',
     `Tahvil Orani i = -Zf / (Zc - Zf) = ${totalRatio.toFixed(1)}:1 (ters yon) | n2 = ${n2_rpm.toFixed(1)} rpm`,

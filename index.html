@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CycloReducto 2.0 Web — Sikloidal, Planet &amp; Gerinim Dalgali Disli CAD</title>
-  <link rel="stylesheet" href="./style.css?v=20261128d">
+  <title>ReductoCAD — Sikloidal, Planet &amp; Gerinim Dalgali Disli CAD</title>
+  <link rel="stylesheet" href="./docs/style.css?v=20261128e">
   <script type="importmap">
   {
     "imports": {
@@ -16,7 +16,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">CycloReducto 2.0 Web <span>Dr. İskender ÖZKUL</span></div>
+    <div class="brand">ReductoCAD <span>Dr. İskender ÖZKUL</span></div>
     <label for="cboPreset" class="preset-label">Preset:</label>
     <select id="cboPreset"></select>
     <button id="btnCheck" class="primary" title="Girilen olculeri kinematik, mukavemet, oversize ve ISO standartlarina gore denetle">1. Olculeri Denetle</button>
@@ -26,12 +26,17 @@
     <span id="dirtyBadge" class="dirty-badge" style="display:none">Degisiklik var — Once Denetle!</span>
     <div class="spacer"></div>
     <button id="btnTheme" title="Acik / Koyu Tema">🌙 Koyu Tema</button>
-    <a class="btn-link" href="https://github.com/iskenderozkul/cycloidal-drive" target="_blank" rel="noopener">GitHub Repo</a>
+    <a id="btnHelpLink" class="btn-link" href="./docs/help.html" target="_blank" rel="noopener" title="Kullanim Kilavuzu, Hesaplama Yontemleri ve Sorumluluk Reddi">❓ Yardim / Kilavuz</a>
+    <a class="btn-link" href="https://github.com/iskenderozkul/ReductoCAD" target="_blank" rel="noopener">GitHub Repo</a>
   </header>
 
   <div class="disclaimer-bar">
     <span><strong>YASAL UYARI / SORUMLULUK REDDI:</strong> Bu simulasyon ve uretilen CAD dosyalari yalnizca egitim ve on tasarim amaclidir; uretim, kullanim veya dogabilecek hicbir zarar/ariza icin sorumluluk kabul edilmez.</span>
     <button id="btnShowDisclaimer">Detayli Yasal Uyari</button>
+  </div>
+
+  <div id="fileProtoWarn" class="file-proto-warn" style="display:none">
+    <strong>YEREL CALISTIRMA UYARISI (file://):</strong> Tarayicilar guvenlik geregi dogrudan cift tiklanan HTML dosyalarinda 3B ES modullerini calistirmaz. Yerel bilgisayarda calistirmak icin proje klasorundeki <code>start_local.bat</code> dosyasini cift tiklayin veya terminalde <code>python -m http.server 8765</code> komutunu calistirip <code>http://127.0.0.1:8765/docs/index.html</code> adresini acin.
   </div>
 
   <nav class="drive-bar" aria-label="Reduktor Mimarisi">
@@ -581,6 +586,12 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261128d"></script>
+  <script>
+    if (window.location.protocol === 'file:') {
+      var w = document.getElementById('fileProtoWarn');
+      if (w) w.style.display = 'block';
+    }
+  </script>
+  <script type="module" src="./docs/app.js?v=20261128e"></script>
 </body>
 </html>

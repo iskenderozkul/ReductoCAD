@@ -1,4 +1,4 @@
-// CycloReducto 2.0 — Multi-Architecture 3D Viewer (Cycloidal Single/Tandem, Planetary & Strain Wave Elastic Cup)
+// ReductoCAD — Multi-Architecture 3D Viewer (Cycloidal Single/Tandem, Planetary & Strain Wave Elastic Cup)
 // Author: Dr. Iskender OZKUL (2026)
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';

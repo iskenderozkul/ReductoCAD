@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ReductoCAD — Kullanim Kilavuzu, Hesap Metodolojisi &amp; Sorumluluk Reddi</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f1f5f9;
+      color: #0f172a;
+      font-family: "Segoe UI", Calibri, Arial, sans-serif;
+      line-height: 1.55;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #ffffff;
+      border-bottom: 1px solid #cbd5e1;
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand { font-weight: 800; font-size: 16px; color: #0369a1; }
+    .brand span { font-weight: 500; font-size: 12px; color: #64748b; margin-left: 6px; }
+    .spacer { flex: 1; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #0f172a;
+      font-size: 12.5px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .btn:hover { border-color: #0284c7; color: #0369a1; }
+    .btn.primary { background: #0284c7; border-color: #0284c7; color: #ffffff; }
+    .page-wrap { max-width: 1020px; margin: 20px auto; padding: 0 16px 36px; }
+    .doc {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      padding: 26px 30px;
+      box-shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; color: #0f172a; }
+    .subtitle { color: #475569; font-size: 13.5px; margin-bottom: 16px; }
+    .toc {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 20px;
+      font-size: 13px;
+    }
+    .toc b { display: block; margin-bottom: 6px; color: #0369a1; }
+    .toc a { color: #0284c7; text-decoration: none; margin-right: 14px; font-weight: 600; }
+    .toc a:hover { text-decoration: underline; }
+    h2 {
+      margin: 24px 0 10px;
+      padding: 6px 12px;
+      background: #f1f5f9;
+      border-left: 4px solid #0284c7;
+      border-radius: 0 6px 6px 0;
+      font-size: 16px;
+      color: #0f172a;
+    }
+    h3 { margin: 14px 0 6px; font-size: 14px; color: #0369a1; }
+    p, li { font-size: 13.5px; color: #1e293b; }
+    code {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: Consolas, monospace;
+      font-size: 12.5px;
+    }
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 11px 14px;
+      border-radius: 7px;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      overflow-x: auto;
+    }
+    .alert-warn {
+      background: #fffbeb;
+      border: 1px solid #fcd34d;
+      border-left: 4px solid #d97706;
+      color: #92400e;
+      padding: 10px 14px;
+      border-radius: 0 7px 7px 0;
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    .alert-danger {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      border-left: 4px solid #dc2626;
+      color: #991b1b;
+      padding: 12px 14px;
+      border-radius: 0 7px 7px 0;
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 14px; font-size: 12.5px; }
+    th, td { border: 1px solid #cbd5e1; padding: 7px 9px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; color: #334155; font-weight: 700; }
+    .eq-box {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 7px;
+      padding: 10px 14px;
+      margin: 8px 0;
+      font-family: "Cambria Math", "Times New Roman", serif;
+      font-size: 16px;
+      text-align: center;
+    }
+    .m-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 4px; line-height: 1.15; }
+    .m-num { padding: 0 5px 2px; border-bottom: 1.3px solid currentColor; }
+    .m-den { padding: 2px 5px 0; }
+    .m-sqrt { display: inline-flex; align-items: stretch; vertical-align: middle; margin: 0 3px; }
+    .m-radicand { border-top: 1.3px solid currentColor; padding: 1px 4px 0 2px; }
+    .std { display: inline-block; font-family: "Segoe UI", sans-serif; font-size: 10.5px; font-weight: 700; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 1px 7px; border-radius: 10px; margin-left: 6px; }
+    @media print {
+      .topbar { display: none; }
+      body { background: #ffffff; }
+      .page-wrap { max-width: 100%; margin: 0; padding: 0; }
+      .doc { border: none; box-shadow: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">ReductoCAD Yardim &amp; Dokumantasyon <span>Dr. İskender ÖZKUL</span></div>
+    <div class="spacer"></div>
+    <a class="btn primary" href="./index.html">← ReductoCAD Uygulamasina Don</a>
+    <button class="btn" onclick="window.print()">🖨 Yazdir / PDF</button>
+    <a class="btn" href="https://github.com/iskenderozkul/ReductoCAD" target="_blank" rel="noopener">GitHub Repo</a>
+  </header>
+
+  <main class="page-wrap">
+    <article class="doc">
+      <h1>ReductoCAD — Kullanim Kilavuzu &amp; Muhendislik Hesaplama Metodolojisi</h1>
+      <div class="subtitle">Sikloidal (Tek / 2-Kademeli Tandem), Planet ve Gerinim Dalgali (Strain Wave) Reduktor Tasarim, Kinematik Simulasyon ve Parametrik B-Rep CAD Platformu</div>
+
+      <div class="toc">
+        <b>Icindekiler</b>
+        <a href="#sec-amac">1. Amac ve Kapsam</a>
+        <a href="#sec-kurulum">2. Web &amp; Yerel Calistirma</a>
+        <a href="#sec-kullanim">3. Adim Adim Kullanim</a>
+        <a href="#sec-hesaplar">4. Hesaplama Yontemleri &amp; Standartlar</a>
+        <a href="#sec-formatlar">5. Cikti Formatlari &amp; Surumleri</a>
+        <a href="#sec-sorumluluk">6. Sorumluluk Reddi &amp; Marka Bildirimi</a>
+      </div>
+
+      <h2 id="sec-amac">1. Amac ve Kapsam</h2>
+      <p><strong>ReductoCAD</strong>, makine muhendisligi egitimi, robotik tahrik arastirmalari ve hizli konsept/on tasarim calismalari icin gelistirilmis, tamamen tarayicida calisan acik kaynakli bir boyutlandirma ve B-Rep CAD uretim platformudur. Tek platformda uc temel yuksek hassasiyetli reduktor mimarisini destekler:</p>
+      <ul>
+        <li><strong>Sikloidal Reduktor (Tek Kademe &amp; 2-Kademeli Tandem):</strong> Tekli (<i>k</i>=1) veya ikili (<i>k</i>=2) lob farki, 180° fazli tek/cift disk, DIN 6325 sabit pim veya minyatur pim rulmani secenegi ve 14 parcali Tandem (ornegin 11×15 = 165:1) montaj.</li>
+        <li><strong>Planet Reduktor:</strong> Sabit ic cember (Ring), giris gunes disli (Sun), kendi ekseni etrafinda donup tasiyici ile yorungede gezen planet disliler ve tasiyici flans.</li>
+        <li><strong>Gerinim Dalgali Disli (Strain Wave Gear):</strong> Eliptik dalga ureteci, yorungeli bilyalar, canli 3B elastik deformasyona ugrayan esnek kap (Flexspline) ve sabit ic halka (Circular Spline).</li>
+      </ul>
+      <div class="alert-warn">
+        <strong>Kapsam Siniri:</strong> Yazilim analitik on tasarim hesaplamalari yapar; seri uretim oncesi tam ISO 6336 dinamik/yuzey faktorleri (K<sub>v</sub>, K<sub>Hβ</sub>), sonlu elemanlar analizi (FEA) ve fiziksel prototip testi muhendisin sorumlulugundadir.
+      </div>
+
+      <h2 id="sec-kurulum">2. Web Uzerinden ve Yerel Bilgisayarda Calistirma</h2>
+      <h3>A. Kurulumsuz Canli Web (Onerilen)</h3>
+      <p>GitHub Pages adresi: <a href="https://iskenderozkul.github.io/ReductoCAD/" target="_blank" rel="noopener"><code>https://iskenderozkul.github.io/ReductoCAD/</code></a></p>
+
+      <h3>B. Yerel Bilgisayarda Calistirma (Neden dogrudan cift tiklama yetmez?)</h3>
+      <p>Modern tarayicilar (Chrome, Edge, Firefox) guvenlik kurallari geregi <code>file:///...</code> adresinden acilan sayfalarda ES JavaScript modullerini (<code>import / export</code>) calistirmaz; bu nedenle <code>index.html</code> dogrudan cift tiklandiginda arayuz bozuk veya bos gorunur. Yerel sunucu ile 2 saniyede calistirabilirsiniz:</p>
+      <ul>
+        <li><strong>En Kolay Yontem (Windows):</strong> Proje klasorundeki <code>start_local.bat</code> dosyasina cift tiklayin. Tarayicinizda otomatik olarak <code>http://127.0.0.1:8765/docs/index.html</code> acilir.</li>
+        <li><strong>Terminal Yontemi:</strong> Proje kok klasorunde su komutu calistirin:
+          <pre>python -m http.server 8765 --bind 127.0.0.1</pre>
+          Ardindan tarayicida <code>http://127.0.0.1:8765/docs/index.html</code> (veya <code>http://127.0.0.1:8765/index.html</code>) adresini acin.</li>
+      </ul>
+
+      <h2 id="sec-kullanim">3. Adim Adim Program Kullanimi</h2>
+      <ol>
+        <li><strong>Mimari ve Hazir Preset Secimi:</strong> Ust cubuktan mimariyi (<em>1. Sikloidal</em>, <em>2. Planet</em>, <em>3. Gerinim Dalgali</em>) ve bir baslangic presetini secin.</li>
+        <li><strong>Otomatik Boyutlandirma (Istege Bagli):</strong> Hedef tork (<i>T</i><sub>2</sub>) ve devri (<i>n</i><sub>1</sub>) girip <code>⚙️ Torka Gore Boyutlandir</code> dugmesine bastiginizda sistem; dis modulu (DIN 780), mil capi (DIN 743), duvar/plaka kalinliklari ve rulmanlari otomatik secer.</li>
+        <li><strong>Bosluk (Backlash) Ayari:</strong> Tum mimarilerde hedef acisal boslugu <code>[arcmin]</code> cinsinden girebilirsiniz. <code>0</code> dugmesi teorik sifir bosluk (ekran/CAD temas kontrolu) verir; imalat toleransi ve EHL yag filmi icin raporda otomatik uyari cikar.</li>
+        <li><strong>Iki Asamali Denetim Akisi:</strong> Herhangi bir olcuyu degistirdiginizde uyari etiketi cikar:
+          <ul>
+            <li><code>1. Olculeri Denetle</code>: Kinematik, oversize, cakisma ve mukavemet sinirlarini kontrol eder.</li>
+            <li>Hatalı / oversize bir parametre varsa ilgili kutu <strong>kirmizi</strong> yanar ve alt/ust izin verilen sinirlari gosterir. Isterseniz <code>⚡ Hatali Degeri Sinira Cek</code> veya o olcuyu koruyarak diger parcalari buyuten <code>🔧 Bu Degeri Koru &amp; Digerlerini Uyarla</code> dugmesini kullanabilirsiniz.</li>
+            <li><code>2. Parcayi Olustur</code>: Denetimden gecen olculerle 3B su gecirmez montaji ve canli animasyonu uretir.</li>
+          </ul>
+        </li>
+        <li><strong>3B Inceleme, Kamera &amp; Urun/Malzeme Hayat Agaci:</strong>
+          <ul>
+            <li>10 kamera acisi (6 ortografik yuz: Ust/Alt/On/Arka/Sol/Sag + 4 izometrik kose), <em>Perspektif/Ortografik</em> gecisi, <em>Patlatma</em> ve noktadan noktaya <code>📏 Olcu Al</code> araci bulunur.</li>
+            <li>Sagdaki <strong>Urun &amp; Malzeme Hayat Agaci</strong> panelinde <code>Parca Agaci</code> (parca altinda acilir isil islem, sertlik, kutle, emniyet ve malzeme degistirme menusu) ile <code>Malzeme Agaci</code> (malzemeye gore gruplama ve toplu secim/gizleme/seffaflastirma) modlari yer alir.</li>
+            <li><code>+ STL/OBJ</code> dugmesi ile disaridan kendi motor veya baglanti parcanizi sahneye ekleyip konum kontrolu yapabilirsiniz.</li>
+          </ul>
+        </li>
+        <li><strong>Hesaplama Raporu &amp; Secmeli CAD Indirme:</strong> <code>Kontroller, BOM &amp; Rapor</code> sekmesinde Word-tipi adim adim formullu raporu inceleyip PDF/HTML alabilir; ust cubuktaki <code>📦 CAD / Paket Indir...</code> dugmesinden yalnizca istediginiz formatlari secip <code>.zip</code> olarak indirebilirsiniz.</li>
+      </ol>
+
+      <h2 id="sec-hesaplar">4. Kullanilan Muhendislik Hesaplamalari, Formuller ve Standartlar</h2>
+      <table>
+        <thead>
+          <tr><th>Alan / Modul</th><th>Temel Formul / Yontem</th><th>Standart / Referans</th><th>Aciklama</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Sikloidal Tahvil &amp; Egrilik</strong></td>
+            <td>
+              <i>i</i> = <span class="m-frac"><span class="m-num"><i>Z</i><sub>p</sub> − <i>k</i></span><span class="m-den"><i>k</i></span></span> &nbsp;|&nbsp;
+              <i>K</i><sub>1</sub> = <span class="m-frac"><span class="m-num"><i>e</i> · <i>Z</i><sub>p</sub></span><span class="m-den"><i>k</i> · <i>R</i><sub>w</sub></span></span> &lt; 0.92
+            </td>
+            <td>Litvin Epitrokoid Kinematigi &amp; Malhotra Yuk Dagilimi</td>
+            <td>K1 &lt; 0.92 dis profilinde kendiliginden kesme (cusp/undercut) olusmasini engeller; disk uzerindeki temas kuvveti <i>F</i><sub>max</sub> = <i>T</i><sub>disk</sub> / (0.45 · <i>Z</i><sub>p</sub> · <i>R</i><sub>w</sub>) ile hesaplanir.</td>
+          </tr>
+          <tr>
+            <td><strong>Planet Kinematik &amp; Bosluk</strong></td>
+            <td>
+              <i>Z</i><sub>r</sub> = <i>Z</i><sub>s</sub> + 2<i>Z</i><sub>p</sub> &nbsp;|&nbsp;
+              <i>i</i> = 1 + <span class="m-frac"><span class="m-num"><i>Z</i><sub>r</sub></span><span class="m-den"><i>Z</i><sub>s</sub></span></span> &nbsp;|&nbsp;
+              (<i>Z</i><sub>s</sub> + <i>Z</i><sub>r</sub>) mod <i>N</i><sub>p</sub> = 0
+            </td>
+            <td>ISO 21771-1/2</td>
+            <td>Evolvent dis profili basinc acisina (genelde 20°) gore uretilir; hedef bosluk <i>j</i><sub>t</sub> = <i>R</i><sub>ref</sub> · (Δθ<sub>arcmin</sub> · π / 10800) olarak dis yanaklarina islenir.</td>
+          </tr>
+          <tr>
+            <td><strong>Disli Mukavemeti &amp; Hertz Temasi</strong></td>
+            <td>
+              <i>σ</i><sub>F</sub> = <span class="m-frac"><span class="m-num"><i>F</i><sub>t</sub></span><span class="m-den"><i>b</i> · <i>m</i> · <i>Y</i><sub>F</sub></span></span> &nbsp;|&nbsp;
+              <i>p</i><sub>0</sub> = 0.418 <span class="m-sqrt"><span>√</span><span class="m-radicand"><span class="m-frac"><span class="m-num"><i>F</i><sub>max</sub></span><span class="m-den"><i>b</i></span></span> · <i>E</i>* · (1/<i>r</i><sub>1</sub> + 1/<i>r</i><sub>2</sub>)</span></span>
+            </td>
+            <td>ISO 6336-2/3 (On Tasarim) &amp; Hertz</td>
+            <td>Dis dibi egilme (Lewis/ISO 6336-3 on seviye) ve Hertz yuzey ezilme gerilmeleri malzemenin sertlesmis yuzey dayanimi ile karsilastirilir.</td>
+          </tr>
+          <tr>
+            <td><strong>Gerinim Dalgali Esnek Kap</strong></td>
+            <td>
+              <i>σ</i><sub>b,kap</sub> = <span class="m-frac"><span class="m-num">3<i>E</i> · <i>t</i> · <i>w</i><sub>0</sub></span><span class="m-den"><i>R</i><sub>0</sub><sup>2</sup></span></span> &nbsp;|&nbsp;
+              <i>τ</i><sub>kap</sub> = <span class="m-frac"><span class="m-num"><i>T</i><sub>2</sub></span><span class="m-den">2π<i>R</i><sub>0</sub><sup>2</sup><i>t</i></span></span>
+            </td>
+            <td>Ince Kabuk Elastisite (FEA On Tasarim)</td>
+            <td>Eliptik radyal esneme <i>w</i><sub>0</sub> = <i>m</i> nedeniyle kap duvarinda olusan cevrimsel egilme ve tork burulma kaymasi hesaplanir.</td>
+          </tr>
+          <tr>
+            <td><strong>Mil Mukavemeti</strong></td>
+            <td>
+              <i>τ</i><sub>t</sub> = <span class="m-frac"><span class="m-num">16 · <i>T</i> · <i>K</i><sub>t</sub></span><span class="m-den">π · <i>d</i><sup>3</sup></span></span> &nbsp;(<i>K</i><sub>t</sub> = 1.35) &nbsp;|&nbsp;
+              <i>σ</i><sub>vM</sub> = <span class="m-sqrt"><span>√</span><span class="m-radicand"><i>σ</i><sub>b</sub><sup>2</sup> + 3<i>τ</i><sub>t</sub><sup>2</sup></span></span>
+            </td>
+            <td>DIN 743</td>
+            <td>Kama / D-kesitli mil centik faktoru (1.35) dahil edilerek minimum gerekli mil capi ve bileşik von Mises esdeger gerilmesi bulunur.</td>
+          </tr>
+          <tr>
+            <td><strong>Rulman Dinamik &amp; Statik Omru</strong></td>
+            <td>
+              <i>P</i><sub>eq</sub> = <i>X F</i><sub>r</sub> + <i>Y F</i><sub>a</sub> &nbsp;|&nbsp;
+              <i>L</i><sub>10</sub> = (<i>C</i> / <i>P</i><sub>eq</sub>)<sup>3</sup> &nbsp;|&nbsp;
+              <i>s</i><sub>0</sub> = <i>C</i><sub>0</sub> / <i>P</i><sub>0</sub>
+            </td>
+            <td>ISO 281:2007 &amp; ISO 76:2006</td>
+            <td>Her rulman kendi gercek bagil donme hizinda cozulur; kullanici devrine ek olarak <strong>1500 d/d referans motor</strong> icin Saat / Gun / Ay / Yil (7/24 ve 8 saatlik vardiya) omru raporlanir.</td>
+          </tr>
+          <tr>
+            <td><strong>Civata &amp; Govde Sac/Kapak</strong></td>
+            <td>
+              <i>τ</i><sub>c</sub> = <span class="m-frac"><span class="m-num"><i>T</i><sub>2,des</sub></span><span class="m-den"><i>n</i><sub>b</sub> · <i>R</i><sub>bcd</sub> · <i>A</i><sub>s</sub></span></span> &nbsp;|&nbsp;
+              <i>M</i><sub>A</sub> ≈ 0.20 · <i>F</i><sub>v</sub> · <i>d</i><sub>c</sub>
+            </td>
+            <td>ISO 898-1:2013 (Sinif 12.9) &amp; VDI 2230</td>
+            <td>Civata kesme emniyeti, on yukleme kuvveti (0.70·Rp0.2·As), onerilen sikma torku (Nm), surtunme tork kapasitesi ve kapak/duvar plaka egilmesi hesaplanir.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2 id="sec-formatlar">5. Disa Aktarilan Formatlar ve Standart Surumleri</h2>
+      <table>
+        <thead>
+          <tr><th>Dosya / Format</th><th>Standart &amp; Surum</th><th>Kullanim Alani</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>*.step</code></td><td><strong>STEP — ISO 10303-21 AP214 (2000)</strong></td><td>Evrensel B-Rep kati model ve montaj; SolidWorks® 2020+, Autodesk® Fusion®, Inventor®, CATIA, NX, Onshape ve FreeCAD ile acilir.</td></tr>
+          <tr><td><code>solidworks_2020_parametric.bas</code> + <code>solidworks_equations.txt</code></td><td><strong>VBA 7.1 Makro &amp; Global Denklemler (API 2020+)</strong></td><td>SolidWorks® 2020–2026 icinde <em>Tools → Macro → Run</em> ile dogrudan Global Variables, Spline ve Boss-Extrude agacina sahip yerli <code>.SLDPRT</code> uretir.</td></tr>
+          <tr><td><code>fusion360_parametric.py</code></td><td><strong>Python 3 CAD API (API v2.0+)</strong></td><td>Autodesk® Fusion® icinde <em>Utilities → Scripts and Add-Ins</em> ile canli <em>User Parameters</em> tablosu ve duzenlenebilir Timeline olusturur.</td></tr>
+          <tr><td><code>freecad_parametric.py</code></td><td><strong>Python 3 Acik Kaynak Betik (FreeCAD 0.20+)</strong></td><td>FreeCAD icinde <em>Macro → Execute macro</em> ile duzenlenebilir <em>Spreadsheet + Part</em> katisi olusturur.</td></tr>
+          <tr><td><code>*.stl</code></td><td><strong>Binary STL v1.0 (Little-Endian, Watertight)</strong></td><td>3B yazici (FDM/SLA/SLS) dilimleyicileri icin su gecirmez (0 acik kenar, 0 non-manifold) mesh dosyalari.</td></tr>
+          <tr><td><code>*.dxf</code></td><td><strong>ASCII DXF R12 (AC1009, mm, cok katmanli)</strong></td><td>AutoCAD® R12 ve tum 2B CNC / lazer / tel erozyon tezgahlari ile uyumlu teknik cizimler.</td></tr>
+          <tr><td><code>engineering_report.html</code>, <code>report.txt</code>, <code>bom.csv</code>, <code>design_params.json</code></td><td><strong>HTML5/A4 Print, UTF-8 TXT, CSV RFC 4180, JSON RFC 8259</strong></td><td>Word-tipi formullu hesaplama raporu, parca malzeme listesi ve tum tasarim girdilerinin dijital arsivi.</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="sec-sorumluluk">6. Yasal Uyari, Sorumluluk Reddi ve Marka Bildirimi</h2>
+      <div class="alert-danger">
+        <strong>YASAL UYARI VE SORUMLULUK REDDI (TURKCE):</strong><br>
+        1. ReductoCAD yazilimi, web simulasyonu, hesaplamalar, 2B/3B goruntuler ve disa aktarilan tum CAD/rapor dosyalari yalnizca egitim, arastirma ve on tasarim amacli saglanmaktadir.<br>
+        2. Analitik modeller gercek imalat toleranslarini, isil islem kalitesini, yaglama kosullarini, dinamik darbe yuklerini ve montaj hatalarini kapsamaz.<br>
+        3. Bu yazilimin veya urettigi ciktilarin kullanilmasi, uretilmesi ya da herhangi bir sistemde uygulanmasi sonucu olusabilecek mekanik ariza, is kazasi, maddi zarar veya veri kaybindan yazar (Dr. Iskender OZKUL) ve katki saglayanlar hicbir sekilde sorumlu tutulamaz. Nihai muhendislik dogrulamasi ve tum yasal/teknik sorumluluk kullaniciya aittir.<br><br>
+        <strong>DISCLAIMER OF WARRANTY &amp; LIABILITY (ENGLISH):</strong><br>
+        This software and all exported CAD models, simulations, and engineering reports are provided "AS IS" strictly for educational, research, and preliminary design purposes. No warranty of merchantability, fitness for a particular purpose, or structural safety is expressed or implied. Full engineering verification and FEA/prototype testing remain solely the user's responsibility.
+      </div>
+      <p><strong>Ucuncu Taraf Marka Bildirimi:</strong> SolidWorks®, Autodesk® Fusion®, Inventor® ve AutoCAD® ilgili hak sahiplerinin tescilli ticari markalaridir. Bu yazilimda yalnizca dosya bicimi uyumlulugunu (interoperability) belirtmek amaciyla anilmistir; herhangi bir resmi ortaklik, sponsorluk veya onay bulunmamaktadir.</p>
+    </article>
+  </main>
+</body>
+</html>
