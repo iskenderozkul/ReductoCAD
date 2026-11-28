@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CycloReducto 2.0 Web — Sikloidal, Planet &amp; Gerinim Dalgali Disli CAD</title>
-  <link rel="stylesheet" href="./style.css?v=20261128b">
+  <link rel="stylesheet" href="./style.css?v=20261128c">
   <script type="importmap">
   {
     "imports": {
@@ -22,7 +22,7 @@
     <button id="btnCheck" class="primary" title="Girilen olculeri kinematik, mukavemet, oversize ve ISO standartlarina gore denetle">1. Olculeri Denetle</button>
     <button id="btnBuild" class="success" title="Denetlenen parametrelerle 3B montaji ve animasyonu olustur">2. Parcayi Olustur</button>
     <button id="btnSizeTorque" title="Hedef torka gore dis modulu, mil, duvar et kalinligi ve rulmanlari otomatik sec">⚙️ Torka Gore Boyutlandir</button>
-    <button id="btnDownloadZip" class="success">TUM PAKETI INDIR (.ZIP: STEP+SW2020+FUSION+STL+DXF)</button>
+    <button id="btnDownloadZip" class="success" title="Indirmek istediginiz CAD ve rapor formatlarini secin">📦 CAD / Paket Indir...</button>
     <span id="dirtyBadge" class="dirty-badge" style="display:none">Degisiklik var — Once Denetle!</span>
     <div class="spacer"></div>
     <button id="btnTheme" title="Acik / Koyu Tema">🌙 Koyu Tema</button>
@@ -401,6 +401,7 @@
             <button id="btn3dSolidAll">Hepsi Kati</button>
             <button id="btn3dEdges" class="active">Kenarlar</button>
             <button id="btn3dArrows" class="active">Yon Oklari</button>
+            <button id="btn3dToggleTree" class="active" title="Urun ve Malzeme Hayat Agacini goster/gizle">🌳 Agac</button>
             <div class="tb-sep"></div>
             <button id="btn3dMeasure">📏 Olcu Al</button>
             <label class="inline"><input id="chk3dSnap" type="checkbox" checked> Kose Yakala</label>
@@ -423,13 +424,18 @@
                 </div>
               </div>
             </div>
-            <aside class="parts-drawer">
+            <aside id="partsDrawer" class="parts-drawer">
               <div class="tree-header">
-                <h4 id="partsHeader">Urun Hayat Agaci</h4>
+                <h4 id="partsHeader">Urun &amp; Malzeme Agaci</h4>
                 <button id="btn3dImport" class="tree-import-btn" title="Disaridan .stl veya .obj parcasi ekle">+ STL/OBJ</button>
                 <input id="file3dImport" type="file" accept=".stl,.obj" style="display:none">
               </div>
+              <div class="tree-mode-tabs" role="tablist">
+                <button id="btnTreeModeParts" class="active" data-tree-mode="parts" title="Parca hiyerarsisi ve alt malzeme dallari">Parca Agaci</button>
+                <button id="btnTreeModeMaterials" data-tree-mode="materials" title="Malzemeye gore gruplanmis hayat agaci">Malzeme Agaci</button>
+              </div>
               <div id="treeRootTitle" class="tree-root">📦 Montaj Agaci</div>
+              <div id="treeMassSummary" class="tree-mass-bar"></div>
               <div id="partsList"></div>
             </aside>
           </div>
@@ -492,6 +498,10 @@
               </table>
             </div>
             <div class="card">
+              <h3>Malzeme &amp; Parca Hayat Agaci Ozeti (Kutle, Isil Islem, Emniyet &amp; Rulman Omru)</h3>
+              <div id="reportMaterialTree" class="report-mat-tree"></div>
+            </div>
+            <div class="card">
               <h3>Kritik Eleman Malzeme, Mil, Sac/Govde &amp; Civata Analizi (ISO 6336 / DIN 743 / ISO 898-1 / Hertz)</h3>
               <table class="grid">
                 <thead><tr><th>Eleman</th><th>Malzeme / Standart</th><th>Hesaplanan</th><th>Izin Verilen</th><th>Emniyet</th><th>Durum</th><th>Gerekce / Not</th></tr></thead>
@@ -530,6 +540,35 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261128b"></script>
+  <div id="exportModal" class="modal-backdrop">
+    <div class="modal-card export-modal-card">
+      <h3>CAD &amp; Dokuman Format Secimi (.ZIP)</h3>
+      <p class="export-modal-sub">Indirmek istediginiz formatlari secin. Yalnizca isaretlediginiz dosyalar uretilip tek bir ZIP paketinde indirilir.</p>
+      <div class="export-quick-row">
+        <button id="btnExpSelectAll" type="button" class="exp-quick-btn">Tumunu Sec</button>
+        <button id="btnExpClearAll" type="button" class="exp-quick-btn">Temizle</button>
+        <button id="btnExpCadOnly" type="button" class="exp-quick-btn">Sadece SolidWorks / Fusion / STEP</button>
+        <button id="btnExpPrintOnly" type="button" class="exp-quick-btn">3B Baski (STL) + Rapor</button>
+      </div>
+      <div class="export-options-grid">
+        <label class="exp-opt"><input id="exp_step_asm" type="checkbox" checked><span><b>STEP AP214 — Tam Montaj (.step)</b><small>SolidWorks 2020+, Fusion 360, CATIA, NX kati montaj</small></span></label>
+        <label class="exp-opt"><input id="exp_step_parts" type="checkbox" checked><span><b>STEP AP214 — Tekil Parcalar (step/*.step)</b><small>Her parca ayri B-Rep STEP dosyasi (buyuk boyutlu olabilir)</small></span></label>
+        <label class="exp-opt"><input id="exp_sw2020" type="checkbox" checked><span><b>SolidWorks 2020+ Native Parametrik (.bas + .txt)</b><small>VBA makrosu + duzenlenebilir Global Denklemler tablosu</small></span></label>
+        <label class="exp-opt"><input id="exp_fusion360" type="checkbox" checked><span><b>Autodesk Fusion 360 Parametrik (.py)</b><small>User Parameters tablosuyla tam parametrik 3B montaj betigi</small></span></label>
+        <label class="exp-opt"><input id="exp_freecad" type="checkbox"><span><b>FreeCAD Parametrik (.py)</b><small>Acik kaynak FreeCAD Spreadsheet + PartDesign betigi</small></span></label>
+        <label class="exp-opt"><input id="exp_stl_asm" type="checkbox" checked><span><b>STL 3B Baski — Tam Montaj (.stl)</b><small>Su gecirmez (watertight) ikili STL montaj</small></span></label>
+        <label class="exp-opt"><input id="exp_stl_parts" type="checkbox"><span><b>STL 3B Baski — Tekil Parcalar (stl/*.stl)</b><small>Her parca ayri dilimleyiciye hazir STL</small></span></label>
+        <label class="exp-opt"><input id="exp_dxf" type="checkbox" checked><span><b>DXF 2B CNC / Lazer Cizimleri (dxf/*.dxf)</b><small>AutoCAD R12 disk, kasa, kapak ve tasiyici profilleri</small></span></label>
+        <label class="exp-opt"><input id="exp_docs" type="checkbox" checked><span><b>Muhendislik Raporu, BOM &amp; JSON (.txt, .csv, .json)</b><small>ISO 6336/281 raporu, parca listesi, parametre kaydi ve CAD rehberi</small></span></label>
+      </div>
+      <div id="expSummary" class="exp-summary"></div>
+      <div class="export-modal-actions">
+        <button id="btnConfirmExport" type="button" class="exp-confirm-btn">⬇ Secilenleri Indir (.ZIP)</button>
+        <button id="btnCloseExport" type="button" class="exp-cancel-btn">Vazgec / Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js?v=20261128c"></script>
 </body>
 </html>

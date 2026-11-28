@@ -1297,43 +1297,85 @@ export function buildZip(entries) {
   return out;
 }
 
-export function buildFullPackageEntries(asm) {
-  const { input: inp, result: r, parts } = asm;
-  const files = [];
-  for (const p of parts) {
-    files.push({ name: `stl/${p.fileSlug}.stl`, data: exportStlBinary(p.triangles, `CycloReducto 2.0 - ${p.fileSlug}`) });
-    files.push({ name: `step/${p.fileSlug}.step`, data: exportPartStep(p) });
+export function estimatePartVolumeCm3(triangles) {
+  if (!Array.isArray(triangles) || triangles.length === 0) return 0;
+  let sum6 = 0;
+  for (let i = 0; i < triangles.length; i++) {
+    const [a, b, c] = triangles[i];
+    if (!a || !b || !c) continue;
+    const tet =
+      a.x * (b.y * c.z - b.z * c.y) -
+      a.y * (b.x * c.z - b.z * c.x) +
+      a.z * (b.x * c.y - b.y * c.x);
+    if (Number.isFinite(tet)) sum6 += tet;
   }
-  files.push({ name: 'stl/00_full_assembly.stl', data: exportAssemblyStl(asm) });
-  files.push({ name: 'step/00_full_assembly.step', data: exportAssemblyStep(asm) });
+  return Math.abs(sum6) / 6000.0;
+}
 
-  if (Array.isArray(asm.dxfFiles)) {
-    for (const df of asm.dxfFiles) files.push({ name: `dxf/${df.name}`, data: df.data });
-  } else if (!r.isTandem) {
-    files.push({ name: 'dxf/03_cycloidal_disc_1.dxf', data: exportDiscDxf(inp, r, false) });
-    if (inp.dualDisc) files.push({ name: 'dxf/04_cycloidal_disc_2.dxf', data: exportDiscDxf(inp, r, true) });
-    files.push({ name: 'dxf/01_housing_base.dxf', data: exportHousingBaseDxf(inp, r) });
-    files.push({ name: 'dxf/08_housing_cover.dxf', data: exportCoverDxf(inp, r) });
-    files.push({ name: 'dxf/07_output_carrier.dxf', data: exportCarrierDxf(inp, r) });
-    files.push({ name: 'dxf/00_assembly_2d.dxf', data: exportAssemblyDxf(inp, r) });
-  } else {
-    const r1 = r.stage1, r2 = r.stage2, inp2 = r.inp2;
-    files.push({ name: 'dxf/01_housing_base.dxf', data: exportHousingBaseDxf(inp, { ...r1, commonHousingOuterR: r.commonHousingOuterR, commonBoltCircleR: r.commonBoltCircleR }) });
-    files.push({ name: 'dxf/03_cycloidal_disc_1.dxf', data: exportDiscDxf(inp, r1, false) });
-    if (inp.dualDisc) files.push({ name: 'dxf/04_cycloidal_disc_2.dxf', data: exportDiscDxf(inp, r1, true) });
-    files.push({ name: 'dxf/13_stage2_disc_1.dxf', data: exportDiscDxf(inp2, r2, false) });
-    if (inp.stage2DualDisc) files.push({ name: 'dxf/14_stage2_disc_2.dxf', data: exportDiscDxf(inp2, r2, true) });
-    files.push({ name: 'dxf/08_housing_cover.dxf', data: exportCoverDxf(inp2, r2, r.commonHousingOuterR, r.commonBoltCircleR) });
-    files.push({ name: 'dxf/07_output_carrier.dxf', data: exportCarrierDxf(inp2, r2) });
-    files.push({ name: 'dxf/00_assembly_2d.dxf', data: exportAssemblyDxf(inp2, { ...r2, commonHousingOuterR: r.commonHousingOuterR }) });
+export function buildFullPackageEntries(asm, opts = null) {
+  const { input: inp, result: r, parts } = asm;
+  const sel = opts ? {
+    stepAssembly: !!opts.stepAssembly,
+    stepParts: !!opts.stepParts,
+    solidworks: !!opts.solidworks,
+    fusion360: !!opts.fusion360,
+    freecad: !!opts.freecad,
+    stlAssembly: !!opts.stlAssembly,
+    stlParts: !!opts.stlParts,
+    dxf: !!opts.dxf,
+    docs: !!opts.docs
+  } : {
+    stepAssembly: true, stepParts: true, solidworks: true,
+    fusion360: true, freecad: true, stlAssembly: true,
+    stlParts: true, dxf: true, docs: true
+  };
+
+  const files = [];
+  if (sel.stlParts || sel.stepParts) {
+    for (const p of parts) {
+      if (sel.stlParts) files.push({ name: `stl/${p.fileSlug}.stl`, data: exportStlBinary(p.triangles, `CycloReducto 2.0 - ${p.fileSlug}`) });
+      if (sel.stepParts) files.push({ name: `step/${p.fileSlug}.step`, data: exportPartStep(p) });
+    }
   }
-  files.push({ name: 'report.txt', data: r.report });
-  files.push({ name: 'bom.csv', data: exportBomCsv(r) });
-  files.push({ name: 'design_params.json', data: exportDesignJson(inp, r) });
-  files.push({ name: 'parametric/solidworks_2020_parametric.bas', data: exportSolidWorks2020Macro(asm) });
-  files.push({ name: 'parametric/solidworks_equations.txt', data: exportSolidWorksEquations(asm) });
-  files.push({ name: 'parametric/fusion360_parametric.py', data: exportFusion360Script(asm) });
-  files.push({ name: 'parametric/freecad_parametric.py', data: exportFreeCadScript(asm) });
-  files.push({ name: 'parametric/CAD_PARAMETRIK_REHBER.txt', data: exportCadGuideTxt(asm) });
+  if (sel.stlAssembly) files.push({ name: 'stl/00_full_assembly.stl', data: exportAssemblyStl(asm) });
+  if (sel.stepAssembly) files.push({ name: 'step/00_full_assembly.step', data: exportAssemblyStep(asm) });
+
+  if (sel.dxf) {
+    if (Array.isArray(asm.dxfFiles)) {
+      for (const df of asm.dxfFiles) files.push({ name: `dxf/${df.name}`, data: df.data });
+    } else if (!r.isTandem) {
+      files.push({ name: 'dxf/03_cycloidal_disc_1.dxf', data: exportDiscDxf(inp, r, false) });
+      if (inp.dualDisc) files.push({ name: 'dxf/04_cycloidal_disc_2.dxf', data: exportDiscDxf(inp, r, true) });
+      files.push({ name: 'dxf/01_housing_base.dxf', data: exportHousingBaseDxf(inp, r) });
+      files.push({ name: 'dxf/08_housing_cover.dxf', data: exportCoverDxf(inp, r) });
+      files.push({ name: 'dxf/07_output_carrier.dxf', data: exportCarrierDxf(inp, r) });
+      files.push({ name: 'dxf/00_assembly_2d.dxf', data: exportAssemblyDxf(inp, r) });
+    } else {
+      const r1 = r.stage1, r2 = r.stage2, inp2 = r.inp2;
+      files.push({ name: 'dxf/01_housing_base.dxf', data: exportHousingBaseDxf(inp, { ...r1, commonHousingOuterR: r.commonHousingOuterR, commonBoltCircleR: r.commonBoltCircleR }) });
+      files.push({ name: 'dxf/03_cycloidal_disc_1.dxf', data: exportDiscDxf(inp, r1, false) });
+      if (inp.dualDisc) files.push({ name: 'dxf/04_cycloidal_disc_2.dxf', data: exportDiscDxf(inp, r1, true) });
+      files.push({ name: 'dxf/13_stage2_disc_1.dxf', data: exportDiscDxf(inp2, r2, false) });
+      if (inp.stage2DualDisc) files.push({ name: 'dxf/14_stage2_disc_2.dxf', data: exportDiscDxf(inp2, r2, true) });
+      files.push({ name: 'dxf/08_housing_cover.dxf', data: exportCoverDxf(inp2, r2, r.commonHousingOuterR, r.commonBoltCircleR) });
+      files.push({ name: 'dxf/07_output_carrier.dxf', data: exportCarrierDxf(inp2, r2) });
+      files.push({ name: 'dxf/00_assembly_2d.dxf', data: exportAssemblyDxf(inp2, { ...r2, commonHousingOuterR: r.commonHousingOuterR }) });
+    }
+  }
+
+  if (sel.docs) {
+    files.push({ name: 'report.txt', data: r.report });
+    files.push({ name: 'bom.csv', data: exportBomCsv(r) });
+    files.push({ name: 'design_params.json', data: exportDesignJson(inp, r) });
+  }
+  if (sel.solidworks) {
+    files.push({ name: 'parametric/solidworks_2020_parametric.bas', data: exportSolidWorks2020Macro(asm) });
+    files.push({ name: 'parametric/solidworks_equations.txt', data: exportSolidWorksEquations(asm) });
+  }
+  if (sel.fusion360) files.push({ name: 'parametric/fusion360_parametric.py', data: exportFusion360Script(asm) });
+  if (sel.freecad) files.push({ name: 'parametric/freecad_parametric.py', data: exportFreeCadScript(asm) });
+  if (sel.docs || sel.solidworks || sel.fusion360 || sel.freecad) {
+    files.push({ name: 'parametric/CAD_PARAMETRIK_REHBER.txt', data: exportCadGuideTxt(asm) });
+  }
   return files;
 }

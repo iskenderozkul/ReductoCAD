@@ -8,18 +8,19 @@ import {
   evaluateGeometryGuard,
   pickFittingRollerBearing,
   sizeByTorque
-} from './engine.js?v=20261128b';
+} from './engine.js?v=20261128c';
 import {
   exportCadGuideTxt,
   exportFreeCadScript,
   exportFusion360Script,
   exportSolidWorks2020Macro,
   exportSolidWorksEquations
-} from './parametric_cad.js?v=20261128b';
+} from './parametric_cad.js?v=20261128c';
 import {
   buildAssembly,
   buildFullPackageEntries,
   buildZip,
+  estimatePartVolumeCm3,
   exportAssemblyDxf,
   exportAssemblyStep,
   exportAssemblyStl,
@@ -31,10 +32,10 @@ import {
   exportPartStep,
   exportStlBinary,
   scallopedRing2D
-} from './cad.js?v=20261128b';
-import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js?v=20261128b';
-import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js?v=20261128b';
-import { Viewer3D } from './viewer3d.js?v=20261128b';
+} from './cad.js?v=20261128c';
+import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js?v=20261128c';
+import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js?v=20261128c';
+import { Viewer3D } from './viewer3d.js?v=20261128c';
 
 const $ = id => document.getElementById(id);
 
@@ -49,6 +50,8 @@ let isChecked = false;
 let isBuilt = false;
 let lastTorqueSummary = '';
 let isDarkTheme = false;
+let treeViewMode = 'parts'; // 'parts' | 'materials'
+let partMaterialOverrides = new Map();
 let lastTelemetry = { phiDeg: 0, theta1Deg: 0, thetaOutDeg: 0, ratio: 29, driveType: 'cycloidal', isTandem: false };
 
 // 2D Animation & View State
@@ -459,47 +462,185 @@ function sync3dUi() {
   measBtn.textContent = viewer3d.measuring ? '📏 Olcum Aktif (ESC)' : '📏 Olcu Al';
 
   const visCount = states.filter(s => s.visible).length;
-  $('partsHeader').textContent = `Urun Hayat Agaci (${visCount}/${states.length})`;
+  $('partsHeader').textContent = `Urun & Malzeme Agaci (${visCount}/${states.length})`;
 
-  // Render imported items if missing in DOM
   const drawer = $('partsList');
+  const hasMissingImported = states.some(st =>
+    st.isImported && !drawer.querySelector(`[data-slug="${st.fileSlug}"]`)
+  );
+  if (hasMissingImported) {
+    renderTreePanel();
+    return;
+  }
+
   for (const st of states) {
-    if (st.isImported && !drawer.querySelector(`.part-item[data-slug="${st.fileSlug}"]`)) {
-      drawer.appendChild(createTreeRowElement({
-        fileSlug: st.fileSlug,
-        displayName: st.displayName,
-        material: st.material,
-        colorHex: parseInt(st.colorHex.replace('#', ''), 16),
-        isImported: true
-      }));
-    }
     const row = drawer.querySelector(`.part-item[data-slug="${st.fileSlug}"]`);
-    if (!row) continue;
-    row.classList.toggle('selected', st.selected);
-    row.classList.toggle('hidden-part', !st.visible);
-    row.classList.toggle('ghost-part', st.opacity < 0.6);
-    const chk = row.querySelector('[data-chk-sel]');
-    if (chk) chk.checked = st.selected;
-    const colPick = row.querySelector('[data-color-pick]');
-    if (colPick && document.activeElement !== colPick) colPick.value = st.colorHex;
-    const visBtn = row.querySelector('[data-vis-btn]');
-    if (visBtn) {
-      visBtn.textContent = st.visible ? '👁' : '🚫';
-      visBtn.classList.toggle('on', !st.visible);
-      visBtn.title = st.visible ? 'Parca gorunur (Saklamak icin tikla)' : 'Parca gizli (Gostermek icin tikla)';
+    if (row) {
+      row.classList.toggle('selected', st.selected);
+      row.classList.toggle('hidden-part', !st.visible);
+      row.classList.toggle('ghost-part', st.opacity < 0.6);
+      const chk = row.querySelector('[data-chk-sel]');
+      if (chk) chk.checked = st.selected;
+      const colPick = row.querySelector('[data-color-pick]');
+      if (colPick && document.activeElement !== colPick) colPick.value = st.colorHex;
+      const visBtn = row.querySelector('[data-vis-btn]');
+      if (visBtn) {
+        visBtn.textContent = st.visible ? '👁' : '🚫';
+        visBtn.classList.toggle('on', !st.visible);
+        visBtn.title = st.visible ? 'Parca gorunur (Saklamak icin tikla)' : 'Parca gizli (Gostermek icin tikla)';
+      }
+      const transBtn = row.querySelector('[data-trans-btn]');
+      if (transBtn) {
+        const ghost = st.opacity < 0.6;
+        transBtn.classList.toggle('on', ghost);
+        transBtn.title = ghost ? 'Kati yap (%100)' : 'Seffaf yap (%25)';
+      }
     }
-    const transBtn = row.querySelector('[data-trans-btn]');
-    if (transBtn) {
-      const ghost = st.opacity < 0.6;
-      transBtn.classList.toggle('on', ghost);
-      transBtn.title = ghost ? 'Kati yap (%100)' : 'Seffaf yap (%25)';
+    const childRow = drawer.querySelector(`.mat-child-row[data-slug="${st.fileSlug}"]`);
+    if (childRow) {
+      childRow.classList.toggle('selected', st.selected);
+      childRow.classList.toggle('hidden-part', !st.visible);
     }
   }
 
   update3dHud();
 }
 
-function createTreeRowElement(p) {
+function resolveMaterialInfo(matStr) {
+  const s = String(matStr || '').trim();
+  const low = s.toLowerCase();
+  const catHit = CATALOG.materials.find(m => {
+    const prefix = m.name.split('(')[0].trim().toLowerCase();
+    return low === m.name.toLowerCase() || (prefix && low.includes(prefix));
+  });
+  if (catHit) {
+    return {
+      familyKey: catHit.name,
+      name: catHit.name,
+      shortName: catHit.name.split('(')[0].trim(),
+      hardness: catHit.hardness,
+      heatTreat: catHit.heatTreat,
+      density_g_cm3: catHit.density_g_cm3,
+      rp02_MPa: catHit.rp02_MPa,
+      rm_MPa: catHit.rm_MPa
+    };
+  }
+  if (low.includes('12.9') || low.includes('iso 898')) {
+    return {
+      familyKey: 'ISO 898-1 Sinif 12.9 Civata Celigi',
+      name: s || 'ISO 898-1 Sinif 12.9 Alasimli Celik',
+      shortName: 'Sinif 12.9 Celik',
+      hardness: '39-44 HRC',
+      heatTreat: 'Su verme + yuksek temper (DIN EN ISO 898-1)',
+      density_g_cm3: 7.85,
+      rp02_MPa: 1100,
+      rm_MPa: 1220
+    };
+  }
+  if (low.includes('rulman') || low.includes('100cr6') || low.includes('bilya')) {
+    return {
+      familyKey: '100Cr6 (Rulman Celigi, 60 HRC)',
+      name: s || '100Cr6 (Rulman Celigi)',
+      shortName: '100Cr6 Rulman',
+      hardness: '60-64 HRC',
+      heatTreat: 'Tam sertlestirme + kriyojenik stabilizasyon',
+      density_g_cm3: 7.85,
+      rp02_MPa: 1700,
+      rm_MPa: 2150
+    };
+  }
+  if (low.includes('import') || low.includes('disa aktarilan')) {
+    return {
+      familyKey: 'Harici Import Parca',
+      name: s || 'Harici Import Geometri',
+      shortName: 'Import Geometri',
+      hardness: 'Tanimlanmadi',
+      heatTreat: 'Kullanici secimi bekleniyor',
+      density_g_cm3: 7.85,
+      rp02_MPa: 250,
+      rm_MPa: 420
+    };
+  }
+  return {
+    familyKey: s || 'Genel Muhendislik Malzemesi',
+    name: s || 'Genel Muhendislik Malzemesi',
+    shortName: (s || 'Genel Celik').split('(')[0].trim(),
+    hardness: 'Standart',
+    heatTreat: 'Standart uretim',
+    density_g_cm3: 7.85,
+    rp02_MPa: 450,
+    rm_MPa: 700
+  };
+}
+
+function matchStressRow(part, r) {
+  const rows = r?.materialRows || [];
+  if (!rows.length) return null;
+  const slug = String(part.fileSlug || '').toLowerCase();
+  const dn = String(part.displayName || '').toLowerCase();
+  const test = (keys) => rows.find(m => keys.some(k => String(m.part || '').toLowerCase().includes(k)));
+  if (slug.includes('bolt') || dn.includes('civata')) return test(['civata', 'bolt', 'baglanti']);
+  if (slug.includes('bearing') || dn.includes('rulman')) return null;
+  if (slug.includes('shaft') || slug.includes('eccentric') || slug.includes('wave_gen') || dn.includes('mil') || dn.includes('eksantrik') || dn.includes('dalga')) {
+    return test(['mil', 'giris', 'eksantrik', 'jenerator', 'shaft', 'kam']);
+  }
+  if (slug.includes('pin') || slug.includes('roller') || dn.includes('pim') || dn.includes('makara')) {
+    return test(['pim', 'cikis', 'pin', 'sabit']);
+  }
+  if (slug.includes('disc') || slug.includes('sun') || slug.includes('planet') || slug.includes('flex') || slug.includes('circular') || dn.includes('disk') || dn.includes('gunes') || dn.includes('planet') || dn.includes('spline')) {
+    return test(['disk', 'dis', 'lob', 'gunes', 'planet', 'flexspline', 'circular', 'sabit disli']);
+  }
+  if (slug.includes('housing') || slug.includes('cover') || slug.includes('carrier') || dn.includes('kasa') || dn.includes('kapak') || dn.includes('tasiyici')) {
+    return test(['kasa', 'govde', 'kapak', 'tasiyici', 'cember']);
+  }
+  return null;
+}
+
+function getPartLifecycleMeta(part, r) {
+  const effectiveMat = partMaterialOverrides.get(part.fileSlug) || part.material || '';
+  const matInfo = resolveMaterialInfo(effectiveMat);
+  const volume_cm3 = part.triangles ? estimatePartVolumeCm3(part.triangles) : 0;
+  const mass_g = volume_cm3 * matInfo.density_g_cm3;
+  const stressRow = matchStressRow(part, r);
+  const slug = String(part.fileSlug || '').toLowerCase();
+  const dn = String(part.displayName || '').toLowerCase();
+  const isBearing = slug.includes('bearing') || dn.includes('rulman');
+  const bearingRows = isBearing ? (r?.bearingRows || []) : [];
+  return { effectiveMat, matInfo, volume_cm3, mass_g, stressRow, bearingRows };
+}
+
+function collectAllTreeItems() {
+  const r = currentCalc?.result;
+  const items = [];
+  for (const p of (currentAsm?.parts || [])) {
+    items.push({ part: p, isImported: false, meta: getPartLifecycleMeta(p, r) });
+  }
+  for (const im of (viewer3d?.importedEntries || [])) {
+    const impPart = {
+      fileSlug: im.part.fileSlug,
+      displayName: im.part.displayName,
+      material: partMaterialOverrides.get(im.part.fileSlug) || im.part.material,
+      colorHex: im.part.colorHex,
+      isImported: true
+    };
+    items.push({ part: impPart, isImported: true, meta: getPartLifecycleMeta(impPart, r) });
+  }
+  return items;
+}
+
+function buildMaterialSelectHtml(currentMatName) {
+  const names = CATALOG.materials.map(m => m.name);
+  const opts = [];
+  if (currentMatName && !names.includes(currentMatName)) {
+    opts.push(`<option value="${currentMatName}" selected>${currentMatName} (Standart)</option>`);
+  }
+  for (const name of names) {
+    opts.push(`<option value="${name}" ${name === currentMatName ? 'selected' : ''}>${name}</option>`);
+  }
+  return opts.join('');
+}
+
+function createTreeRowElement(p, meta) {
   const item = document.createElement('div');
   item.className = 'part-item';
   item.dataset.slug = p.fileSlug;
@@ -507,13 +648,35 @@ function createTreeRowElement(p) {
   const impBtns = p.isImported
     ? `<button data-del-imp="${p.fileSlug}" title="Iceri aktarilan parcayi kaldir">✕ Sil</button>`
     : `<button data-stl="${p.fileSlug}">STL</button><button data-step="${p.fileSlug}">STEP</button>`;
+
+  const massTxt = meta.mass_g > 0 ? `${meta.mass_g.toFixed(1)} g` : 'Harici';
+  const sfHtml = meta.stressRow
+    ? `<span class="mat-sf-pill ${meta.stressRow.ok ? 'ok' : 'err'}">SF ${meta.stressRow.sf}x (${meta.stressRow.calcStress})</span>`
+    : '<span style="color:var(--muted)">Montaj / ikincil eleman</span>';
+  const brgHtml = meta.bearingRows.length > 0
+    ? meta.bearingRows.map(b => {
+      const yrTxt = b.hours1500 >= 250000 ? '>28 yil' : `${b.years24 >= 10 ? b.years24.toFixed(1) : b.years24.toFixed(2)} yil`;
+      return `<div class="mat-spec-row"><span>${b.roleName} (${b.designation}):</span><b>${b.L10_mrev >= 10000 ? '>10k' : b.L10_mrev.toFixed(0)} Mdev / ${yrTxt}</b></div>`;
+    }).join('')
+    : '';
+
   item.innerHTML = `
     <div class="part-item-top">
       <input type="checkbox" class="tree-chk" data-chk-sel title="Coklu secim">
       <input type="color" class="tree-color" data-color-pick value="${hex}" title="Parca rengini degistir">
       <span class="part-name" title="${p.displayName}">${p.displayName}</span>
     </div>
-    <div class="part-sub" title="${p.material || ''}">${p.material || ''}</div>
+    <details class="part-mat-branch">
+      <summary title="Malzeme, kutle ve omur detaylari">${meta.matInfo.shortName} • ${massTxt}</summary>
+      <div class="part-mat-meta">
+        <select class="tree-mat-select" data-mat-pick title="Bu parca icin malzeme ata">${buildMaterialSelectHtml(meta.matInfo.name)}</select>
+        <div class="mat-spec-row"><span>Isil Islem:</span><b>${meta.matInfo.heatTreat}</b></div>
+        <div class="mat-spec-row"><span>Sertlik / Akma:</span><b>${meta.matInfo.hardness} | ${meta.matInfo.rp02_MPa} MPa</b></div>
+        <div class="mat-spec-row"><span>Kutle / Yogunluk:</span><b>${massTxt} (${meta.matInfo.density_g_cm3} g/cm³)</b></div>
+        <div class="mat-spec-row"><span>Dayanim:</span>${sfHtml}</div>
+        ${brgHtml}
+      </div>
+    </details>
     <div class="part-actions">
       <button data-vis-btn title="Sakla / Goster">👁</button>
       <button data-trans-btn title="Seffaf Yap">◇</button>
@@ -521,25 +684,169 @@ function createTreeRowElement(p) {
     </div>
   `;
   item.addEventListener('click', e => {
-    if (e.target.closest('button, input')) return;
+    if (e.target.closest('button, input, select, summary, details')) return;
     viewer3d?.selectPart(p.fileSlug, !!(e.ctrlKey || e.shiftKey));
   });
   item.querySelector('[data-chk-sel]').addEventListener('change', () => viewer3d?.togglePartSelected(p.fileSlug));
   item.querySelector('[data-color-pick]').addEventListener('input', e => viewer3d?.setPartColor(p.fileSlug, e.target.value));
+  item.querySelector('[data-mat-pick]').addEventListener('change', e => {
+    const newMat = e.target.value;
+    partMaterialOverrides.set(p.fileSlug, newMat);
+    p.material = newMat;
+    renderTreePanel();
+    renderReportMaterialTree(currentAsm, currentCalc?.result);
+  });
   item.querySelector('[data-vis-btn]').addEventListener('click', () => viewer3d?.togglePartVisible(p.fileSlug));
   item.querySelector('[data-trans-btn]').addEventListener('click', () => viewer3d?.togglePartTransparent(p.fileSlug));
   item.querySelector('[data-stl]')?.addEventListener('click', () => downloadBlob(`${p.fileSlug}.stl`, () => exportStlBinary(p.triangles, p.fileSlug), 'application/octet-stream'));
   item.querySelector('[data-step]')?.addEventListener('click', () => downloadBlob(`${p.fileSlug}.step`, () => exportPartStep(p), 'application/step'));
   item.querySelector('[data-del-imp]')?.addEventListener('click', () => {
+    partMaterialOverrides.delete(p.fileSlug);
     viewer3d?.removeImportedPart(p.fileSlug);
-    item.remove();
+    renderTreePanel();
   });
   return item;
+}
+
+function groupTreeItemsByMaterial(items) {
+  const groups = new Map();
+  for (const it of items) {
+    const key = it.meta.matInfo.familyKey;
+    if (!groups.has(key)) {
+      groups.set(key, { matInfo: it.meta.matInfo, items: [], totalMass_g: 0, slugs: [], minSf: Infinity });
+    }
+    const g = groups.get(key);
+    g.items.push(it);
+    g.totalMass_g += it.meta.mass_g;
+    g.slugs.push(it.part.fileSlug);
+    if (it.meta.stressRow) {
+      const sfNum = parseFloat(it.meta.stressRow.sf);
+      if (Number.isFinite(sfNum)) g.minSf = Math.min(g.minSf, sfNum);
+    }
+  }
+  return [...groups.values()];
+}
+
+function renderTreePanel() {
+  const drawer = $('partsList');
+  if (!drawer) return;
+  const items = collectAllTreeItems();
+  const groups = groupTreeItemsByMaterial(items);
+  const totalMass = items.reduce((s, it) => s + it.meta.mass_g, 0);
+
+  const summaryBar = $('treeMassSummary');
+  if (summaryBar) {
+    const mTxt = totalMass >= 1000 ? `${(totalMass / 1000).toFixed(2)} kg` : `${totalMass.toFixed(1)} g`;
+    summaryBar.innerHTML = `<span>Toplam Kutle: <b>${mTxt}</b></span><span><b>${groups.length}</b> Malzeme Grubu</span>`;
+  }
+
+  $('btnTreeModeParts')?.classList.toggle('active', treeViewMode === 'parts');
+  $('btnTreeModeMaterials')?.classList.toggle('active', treeViewMode === 'materials');
+
+  drawer.innerHTML = '';
+  if (treeViewMode === 'parts') {
+    for (const it of items) drawer.appendChild(createTreeRowElement(it.part, it.meta));
+  } else {
+    const stateMap = new Map((viewer3d?.getPartStates() || []).map(s => [s.fileSlug, s]));
+    for (const grp of groups) {
+      const det = document.createElement('details');
+      det.className = 'mat-group';
+      det.open = true;
+      const massLabel = grp.totalMass_g >= 1000 ? `${(grp.totalMass_g / 1000).toFixed(2)} kg` : `${grp.totalMass_g.toFixed(1)} g`;
+      const sfBadge = Number.isFinite(grp.minSf)
+        ? `<span class="mat-sf-pill ${grp.minSf >= 1.0 ? 'ok' : 'err'}">Min SF ${grp.minSf.toFixed(2)}x</span>`
+        : '';
+
+      const childrenHtml = grp.items.map(it => {
+        const hex = typeof it.part.colorHex === 'string'
+          ? it.part.colorHex
+          : ('#' + (it.part.colorHex ?? 0x94a3b8).toString(16).padStart(6, '0'));
+        const mTxt = it.meta.mass_g > 0 ? `${it.meta.mass_g.toFixed(1)} g` : 'Harici';
+        return `
+          <div class="mat-child-row" data-slug="${it.part.fileSlug}" title="${it.part.displayName}">
+            <span class="mat-child-dot" style="background:${hex}"></span>
+            <span class="mat-child-name">${it.part.displayName}</span>
+            <span class="mat-child-mass">${mTxt}</span>
+          </div>
+        `;
+      }).join('');
+
+      det.innerHTML = `
+        <summary>
+          <div class="mat-group-top">
+            <span>▾ ${grp.matInfo.shortName} (${grp.items.length})</span>
+            <span>${massLabel} ${sfBadge}</span>
+          </div>
+          <div class="mat-group-sub">${grp.matInfo.hardness} • ${grp.matInfo.heatTreat}</div>
+        </summary>
+        <div class="mat-group-actions">
+          <button data-grp-sel title="Bu malzemedeki tum parcalari sec">Sec (${grp.items.length})</button>
+          <button data-grp-vis title="Grubu sakla / goster">👁</button>
+          <button data-grp-trans title="Grubu seffaf / kati yap">◇</button>
+        </div>
+        <div class="mat-children">${childrenHtml}</div>
+      `;
+
+      det.querySelector('[data-grp-sel]').addEventListener('click', () => viewer3d?.selectParts(grp.slugs));
+      det.querySelector('[data-grp-vis]').addEventListener('click', () => {
+        const curStates = grp.slugs.map(sl => stateMap.get(sl) || viewer3d?.getPartStates().find(s => s.fileSlug === sl));
+        const anyVis = curStates.some(s => !s || s.visible);
+        viewer3d?.setPartsVisible(grp.slugs, !anyVis);
+      });
+      det.querySelector('[data-grp-trans]').addEventListener('click', () => {
+        const curStates = grp.slugs.map(sl => viewer3d?.getPartStates().find(s => s.fileSlug === sl));
+        const anyOpaque = curStates.some(s => !s || s.opacity >= 0.6);
+        viewer3d?.setPartsOpacity(grp.slugs, anyOpaque ? 0.25 : 1.0);
+      });
+      det.querySelectorAll('.mat-child-row').forEach(ch => {
+        ch.addEventListener('click', e => viewer3d?.selectPart(ch.dataset.slug, !!(e.ctrlKey || e.shiftKey)));
+      });
+      drawer.appendChild(det);
+    }
+  }
+  sync3dUi();
+}
+
+function renderReportMaterialTree(asm, r) {
+  const host = $('reportMaterialTree');
+  if (!host) return;
+  if (!asm || !r) {
+    host.innerHTML = '<div style="color:var(--muted);font-size:12px">Parca henuz olusturulmadi.</div>';
+    return;
+  }
+  const items = collectAllTreeItems();
+  const groups = groupTreeItemsByMaterial(items);
+  const totalMass = items.reduce((s, it) => s + it.meta.mass_g, 0);
+
+  host.innerHTML = groups.map(grp => {
+    const massTxt = grp.totalMass_g >= 1000 ? `${(grp.totalMass_g / 1000).toFixed(2)} kg` : `${grp.totalMass_g.toFixed(1)} g`;
+    const pct = totalMass > 0 ? ((grp.totalMass_g / totalMass) * 100).toFixed(0) : '0';
+    const sfTxt = Number.isFinite(grp.minSf) ? ` • Min Emniyet: ${grp.minSf.toFixed(2)}x` : '';
+    const rowsHtml = grp.items.map(it => {
+      const mTxt = it.meta.mass_g > 0 ? `${it.meta.mass_g.toFixed(1)} g` : '-';
+      const sfInline = it.meta.stressRow ? ` (${it.meta.stressRow.sf}x)` : '';
+      const brgInline = it.meta.bearingRows.length > 0
+        ? ` — L10: ${it.meta.bearingRows.map(b => `${b.designation}: ${b.hours1500 >= 250000 ? '>28 yil' : b.years24.toFixed(1) + ' yil'}`).join(', ')}`
+        : '';
+      return `<li><b>${it.part.displayName}</b>: ${mTxt}${sfInline}${brgInline}</li>`;
+    }).join('');
+    return `
+      <div class="rmt-card">
+        <div class="rmt-head">
+          <b>${grp.matInfo.name}</b>
+          <span class="rmt-mass">${massTxt} (%${pct})</span>
+        </div>
+        <div class="rmt-meta">${grp.matInfo.hardness} | ${grp.matInfo.heatTreat} | Rp0.2=${grp.matInfo.rp02_MPa} MPa${sfTxt}</div>
+        <ul class="rmt-list">${rowsHtml}</ul>
+      </div>
+    `;
+  }).join('');
 }
 
 function switchDrive(drive) {
   currentDrive = drive;
   lastTorqueSummary = '';
+  partMaterialOverrides.clear();
   document.querySelectorAll('.drive-btn').forEach(b => b.classList.toggle('active', b.dataset.drive === drive));
   $('sidebarCycloidal').classList.toggle('active', drive === 'cycloidal');
   $('sidebarPlanetary').classList.toggle('active', drive === 'planetary');
@@ -755,17 +1062,9 @@ function renderOutputs(populateTree = true) {
     `<span>Kasa: <b>Ø${(2 * r.housingOuterR).toFixed(1)}×${r.totalHeight_mm.toFixed(1)} mm</b></span>`;
 
   if (populateTree) {
-    const drawer = $('partsList');
-    drawer.innerHTML = '';
-    for (const p of (currentAsm?.parts || [])) drawer.appendChild(createTreeRowElement(p));
-    for (const im of (viewer3d?.importedEntries || [])) {
-      drawer.appendChild(createTreeRowElement({
-        fileSlug: im.part.fileSlug, displayName: im.part.displayName,
-        material: im.part.material, colorHex: im.part.colorHex, isImported: true
-      }));
-    }
-    sync3dUi();
+    renderTreePanel();
   }
+  renderReportMaterialTree(currentAsm, r);
 
   $('bearingLifeBody').innerHTML = (r.bearingRows || []).map(b => {
     const capNote = b.hours1500 >= 250000;
@@ -1124,7 +1423,7 @@ function setupEvents() {
 
   $('cboPreset').addEventListener('change', e => {
     const p = presetsForDrive(currentDrive).find(x => x.key === e.target.value);
-    if (p) { lastTorqueSummary = ''; loadInputToForm(p); recalculate(); }
+    if (p) { lastTorqueSummary = ''; partMaterialOverrides.clear(); loadInputToForm(p); recalculate(); }
   });
 
   $('tandemMode').addEventListener('change', () => { toggleTandemFields(); recalculate(); });
@@ -1200,20 +1499,117 @@ function setupEvents() {
     recalculate();
   });
 
-  $('btnDownloadZip').addEventListener('click', () => {
+  const getExportSelection = () => ({
+    stepAssembly: !!$('exp_step_asm')?.checked,
+    stepParts: !!$('exp_step_parts')?.checked,
+    solidworks: !!$('exp_sw2020')?.checked,
+    fusion360: !!$('exp_fusion360')?.checked,
+    freecad: !!$('exp_freecad')?.checked,
+    stlAssembly: !!$('exp_stl_asm')?.checked,
+    stlParts: !!$('exp_stl_parts')?.checked,
+    dxf: !!$('exp_dxf')?.checked,
+    docs: !!$('exp_docs')?.checked
+  });
+
+  const updateExportSummary = () => {
+    const sel = getExportSelection();
+    const partCnt = currentAsm?.parts?.length || 0;
+    const dxfCnt = Array.isArray(currentAsm?.dxfFiles)
+      ? currentAsm.dxfFiles.length
+      : (currentCalc?.result?.isTandem ? 8 : 6);
+    let totalFiles = 0;
+    const tags = [];
+    if (sel.stepAssembly) { totalFiles += 1; tags.push('STEP Montaj'); }
+    if (sel.stepParts) { totalFiles += partCnt; tags.push(`STEP Parcalar (${partCnt})`); }
+    if (sel.solidworks) { totalFiles += 2; tags.push('SolidWorks 2020+'); }
+    if (sel.fusion360) { totalFiles += 1; tags.push('Fusion 360'); }
+    if (sel.freecad) { totalFiles += 1; tags.push('FreeCAD'); }
+    if (sel.stlAssembly) { totalFiles += 1; tags.push('STL Montaj'); }
+    if (sel.stlParts) { totalFiles += partCnt; tags.push(`STL Parcalar (${partCnt})`); }
+    if (sel.dxf) { totalFiles += dxfCnt; tags.push(`DXF (${dxfCnt})`); }
+    if (sel.docs) { totalFiles += 4; tags.push('Rapor + BOM + JSON'); }
+    else if (sel.solidworks || sel.fusion360 || sel.freecad) { totalFiles += 1; tags.push('CAD Rehber'); }
+
+    const sumEl = $('expSummary');
+    const confirmBtn = $('btnConfirmExport');
+    if (sumEl) {
+      sumEl.classList.toggle('err', totalFiles === 0);
+      if (totalFiles === 0) {
+        sumEl.textContent = 'Hicbir format secilmedi. En az bir format isaretleyin.';
+      } else {
+        const heavy = sel.stepParts ? ' (Not: Tekil STEP uretimi 1-3 sn surebilir)' : '';
+        sumEl.textContent = `${totalFiles} dosya secildi: ${tags.join(' + ')}${heavy}`;
+      }
+    }
+    if (confirmBtn) confirmBtn.disabled = totalFiles === 0;
+  };
+
+  const openExportModal = () => {
     if (currentGuard?.blocked) {
       downloadBlob('blocked.zip', '', 'application/zip');
       return;
     }
     if (!currentAsm) recalculate();
     if (currentGuard?.blocked || !currentAsm) return;
+    updateExportSummary();
+    $('exportModal')?.classList.add('open');
+  };
+
+  $('btnDownloadZip').addEventListener('click', openExportModal);
+  $('btnCloseExport')?.addEventListener('click', () => $('exportModal')?.classList.remove('open'));
+  $('exportModal')?.addEventListener('click', e => {
+    if (e.target === $('exportModal')) $('exportModal').classList.remove('open');
+  });
+  document.querySelectorAll('.export-options-grid input[type="checkbox"]').forEach(cb => {
+    cb.addEventListener('change', updateExportSummary);
+  });
+  $('btnExpSelectAll')?.addEventListener('click', () => {
+    document.querySelectorAll('.export-options-grid input[type="checkbox"]').forEach(cb => { cb.checked = true; });
+    updateExportSummary();
+  });
+  $('btnExpClearAll')?.addEventListener('click', () => {
+    document.querySelectorAll('.export-options-grid input[type="checkbox"]').forEach(cb => { cb.checked = false; });
+    updateExportSummary();
+  });
+  $('btnExpCadOnly')?.addEventListener('click', () => {
+    const wanted = new Set(['exp_step_asm', 'exp_sw2020', 'exp_fusion360', 'exp_dxf', 'exp_docs']);
+    document.querySelectorAll('.export-options-grid input[type="checkbox"]').forEach(cb => { cb.checked = wanted.has(cb.id); });
+    updateExportSummary();
+  });
+  $('btnExpPrintOnly')?.addEventListener('click', () => {
+    const wanted = new Set(['exp_stl_asm', 'exp_stl_parts', 'exp_docs']);
+    document.querySelectorAll('.export-options-grid input[type="checkbox"]').forEach(cb => { cb.checked = wanted.has(cb.id); });
+    updateExportSummary();
+  });
+  $('btnConfirmExport')?.addEventListener('click', () => {
+    if (currentGuard?.blocked || !currentAsm) return;
+    const sel = getExportSelection();
+    const entries = buildFullPackageEntries(currentAsm, sel);
+    if (!entries.length) return;
     const r = currentCalc.result;
     const slug =
       currentDrive === 'planetary' ? `cycloreducto_planet_${r.totalRatio.toFixed(1)}to1` :
       currentDrive === 'strainwave' ? `cycloreducto_strainwave_${r.totalRatio.toFixed(0)}to1` :
       r.isTandem ? `cycloreducto_tandem_${r.totalRatio.toFixed(0)}to1` :
       `cycloreducto_Zp${r.zp}_e${r.e}_Rw${r.rw}`;
-    downloadBlob(`${slug}.zip`, () => buildZip(buildFullPackageEntries(currentAsm)), 'application/zip');
+    downloadBlob(`${slug}.zip`, () => buildZip(entries), 'application/zip');
+    $('exportModal')?.classList.remove('open');
+  });
+
+  $('btnTreeModeParts')?.addEventListener('click', () => {
+    treeViewMode = 'parts';
+    renderTreePanel();
+  });
+  $('btnTreeModeMaterials')?.addEventListener('click', () => {
+    treeViewMode = 'materials';
+    renderTreePanel();
+  });
+  $('btn3dToggleTree')?.addEventListener('click', () => {
+    const dr = $('partsDrawer');
+    if (!dr) return;
+    const collapsed = dr.classList.toggle('collapsed');
+    $('btn3dToggleTree').classList.toggle('active', !collapsed);
+    viewer3d?.resize();
   });
 
   // 3D Toolbar
@@ -1288,12 +1684,22 @@ function setupEvents() {
   $('btn3dClearMeas').addEventListener('click', () => viewer3d?.clearMeasurements());
 
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape' && viewer3d?.measuring) {
-      if (viewer3d.pendingPoint) {
-        viewer3d.cancelPendingMeasure();
-        viewer3d.onMeasureChange?.();
-      } else {
-        viewer3d.setMeasuring(false);
+    if (e.key === 'Escape') {
+      if ($('exportModal')?.classList.contains('open')) {
+        $('exportModal').classList.remove('open');
+        return;
+      }
+      if ($('disclaimerModal')?.classList.contains('open')) {
+        $('disclaimerModal').classList.remove('open');
+        return;
+      }
+      if (viewer3d?.measuring) {
+        if (viewer3d.pendingPoint) {
+          viewer3d.cancelPendingMeasure();
+          viewer3d.onMeasureChange?.();
+        } else {
+          viewer3d.setMeasuring(false);
+        }
       }
     }
   });

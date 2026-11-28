@@ -474,6 +474,41 @@ export class Viewer3D {
     this.onStateChange?.();
   }
 
+  selectParts(slugs = []) {
+    this.selectedSlugs.clear();
+    const valid = new Set(this.partEntries.map(e => e.part.fileSlug));
+    for (const s of slugs) {
+      if (valid.has(s)) this.selectedSlugs.add(s);
+    }
+    this._applyHighlight();
+    this.onStateChange?.();
+    this._emitTelemetry();
+  }
+
+  setPartsVisible(slugs = [], vis = true) {
+    const wanted = new Set(slugs);
+    let changed = false;
+    for (const e of this.partEntries) {
+      if (!wanted.has(e.part.fileSlug)) continue;
+      e.visible = !!vis;
+      e.node.visible = !!vis;
+      changed = true;
+    }
+    if (changed) this.onStateChange?.();
+  }
+
+  setPartsOpacity(slugs = [], opacity = 1.0) {
+    const wanted = new Set(slugs);
+    const cl = Math.max(0.08, Math.min(1.0, opacity));
+    let changed = false;
+    for (const e of this.partEntries) {
+      if (!wanted.has(e.part.fileSlug)) continue;
+      this._applyPartOpacity(e, cl);
+      changed = true;
+    }
+    if (changed) this.onStateChange?.();
+  }
+
   getSelectedEntry() {
     const first = this.selectedSlug;
     return first ? this.partEntries.find(x => x.part.fileSlug === first) || null : null;
