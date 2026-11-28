@@ -1268,81 +1268,263 @@ export function computeDesign(rawInp) {
 export function evaluateGeometryGuard(driveType, rawInp, r) {
   const errors = [];
   const warnings = [];
+  const fieldIssues = [];
   const inp = rawInp || {};
 
+  const pushIssue = item => {
+    fieldIssues.push({
+      ...item,
+      rangeText: [
+        item.min != null ? `Alt sinir: ${item.min}` : null,
+        item.max != null ? `Ust sinir: ${item.max}` : null
+      ].filter(Boolean).join(' | ')
+    });
+  };
+
   if (driveType === 'planetary') {
+    const shaftDia = Number(inp.inputShaftDia_mm) || 0;
+    const shaftR = shaftDia * 0.5;
     if (!Number.isFinite(r.m) || r.m < 0.4 || r.zs < 10 || r.zp < 10) {
       errors.push('Gecersiz dis sayisi veya modul (Zs >= 10, Zp >= 10, m >= 0.4 mm olmali).');
+      pushIssue({
+        fieldId: 'pl_module_mm', tabId: null, label: 'Modul m [mm]',
+        current: `${r.m} mm`, min: '0.4 mm', max: '5.0 mm',
+        message: 'Modul veya dis sayisi fiziksel alt sinirin altinda.',
+        keepAndAdapt: 'Zs >= 12, Zp >= 12 ve m >= 0.4 mm secin.'
+      });
     }
     if ((r.zs + r.zr) % r.np !== 0) {
+      const validNps = [2, 3, 4, 5, 6].filter(n => (r.zs + r.zr) % n === 0);
+      let nearZs = r.zs;
+      for (let d = 1; d <= 20; d++) {
+        if ((r.zs + d + r.zs + d + 2 * r.zp) % r.np === 0) { nearZs = r.zs + d; break; }
+        if (r.zs - d >= 12 && (r.zs - d + r.zs - d + 2 * r.zp) % r.np === 0) { nearZs = r.zs - d; break; }
+      }
       errors.push(`Planet montaj faz kosulu saglanmiyor: (Zs+Zr)=${r.zs + r.zr}, Np=${r.np}'e tam bolunmuyor.`);
+      pushIssue({
+        fieldId: 'pl_np', tabId: null, label: 'Planet Adedi Np',
+        current: `${r.np}`, min: validNps[0] ?? '2', max: validNps[validNps.length - 1] ?? '6',
+        message: `(Zs+Zr)=${r.zs + r.zr} sayisi ${r.np}'e tam bolunmuyor (Uygun Np: ${validNps.join(', ') || 'yok'}).`,
+        keepAndAdapt: `Np=${r.np} sabit kalacaksa Gunes Dis Sayisi Zs'yi ${nearZs} yapin.`
+      });
     }
     const adjClear = 2.0 * r.orbitR * Math.sin(Math.PI / r.np) - 2.0 * r.raP;
     if (adjClear < 0.4) {
+      const maxNp = [6, 5, 4, 3, 2].find(n => 2.0 * r.orbitR * Math.sin(Math.PI / n) - 2.0 * r.raP >= 0.4) || 2;
+      const zsMin = Math.max(12, Math.ceil((2 * r.raP + 0.5) / (r.m * Math.sin(Math.PI / r.np)) - r.zp));
       errors.push(`Komsu planet disliler birbirine carpiyor (bosluk=${adjClear.toFixed(2)} mm < 0.40 mm).`);
+      pushIssue({
+        fieldId: 'pl_np', tabId: null, label: 'Planet Adedi Np',
+        current: `${r.np} adet`, min: '2 adet', max: `${maxNp} adet`,
+        message: `Komsu planet uclari cakisiyor (bosluk=${adjClear.toFixed(2)} mm < 0.40 mm).`,
+        keepAndAdapt: `Np=${r.np} gerekiyorsa Zs >= ${zsMin} yapin veya Zp'yi kucultun.`
+      });
     }
-    if ((Number(inp.inputShaftDia_mm) || 0) * 0.5 >= r.rpS - 1.35 * r.m - 0.6) {
-      errors.push(`Oversize giris mili (Ø${inp.inputShaftDia_mm} mm) gunes disli dis dibini deliyor.`);
+    const maxShaft = Math.max(3.0, Math.floor((2.0 * (r.rpS - 1.35 * r.m - 0.7)) * 10) / 10);
+    if (shaftR >= r.rpS - 1.35 * r.m - 0.6) {
+      const minMod = Math.ceil(((shaftR + 0.8) / Math.max(0.8, 0.5 * r.zs - 1.35)) * 20) / 20;
+      const minZs = Math.max(12, Math.ceil((shaftR + 0.8) / (0.5 * r.m) + 2.7));
+      errors.push(`Oversize giris mili (Ø${shaftDia} mm) gunes disli dis dibini deliyor.`);
+      pushIssue({
+        fieldId: 'pl_inputShaftDia_mm', tabId: null, label: 'Giris Mili Capi [mm]',
+        current: `Ø${shaftDia} mm`, min: '3.0 mm', max: `${maxShaft.toFixed(1)} mm`,
+        message: `Mil yaricapi (${shaftR.toFixed(2)} mm) gunes dis dibini (${(r.rpS - 1.25 * r.m).toFixed(2)} mm) deliyor.`,
+        keepAndAdapt: `Bu mil (Ø${shaftDia} mm) gerekiyorsa Modul m >= ${minMod.toFixed(2)} mm veya Zs >= ${minZs} yapin.`
+      });
     }
     if (r.planetPinR * 2.0 >= (r.rpP - 1.25 * r.m) * 1.45) {
       errors.push('Planet tasiyici pimi planet disli et payina sigmiyor.');
+      pushIssue({
+        fieldId: 'pl_zp', tabId: null, label: 'Planet Dis Sayisi Zp',
+        current: `${r.zp}`, min: '12', max: '80',
+        message: 'Planet disli ic et payi planet pimi icin yetersiz.',
+        keepAndAdapt: `Zp veya Modul m degerini artirin.`
+      });
     }
-    return { blocked: errors.length > 0, errors, warnings };
+    return { blocked: errors.length > 0, errors, warnings, fieldIssues };
   }
 
   if (driveType === 'strainwave') {
+    const shaftDia = Number(inp.inputShaftDia_mm) || 0;
+    const shaftR = shaftDia * 0.5;
     if (r.zf % 2 !== 0 || r.zf < 40) {
       errors.push('Esnek dis sayisi Zf >= 40 ve cift sayi olmalidir.');
+      pushIssue({
+        fieldId: 'sw_zf', tabId: null, label: 'Esnek Dis Sayisi Zf',
+        current: `${r.zf}`, min: '40 (cift)', max: '240',
+        message: 'Zc - Zf = 2 sarti icin Zf >= 40 ve cift sayi olmalidir.',
+        keepAndAdapt: `Zf'yi en yakin cift sayiya (${r.zf + (r.zf % 2)}) yuvarlayin.`
+      });
     }
-    const shaftR = (Number(inp.inputShaftDia_mm) || 0) * 0.5;
     if (
       r.rWallIn <= shaftR + 4.2 ||
       r.camMinorR <= shaftR + 0.8 ||
       r.camMajorR + 2.0 * (r.ballR || 0.7) > r.rWallIn + r.w0 + 0.05
     ) {
-      errors.push(`Oversize giris mili (Ø${inp.inputShaftDia_mm} mm) veya kucuk kap ic capi (rWallIn=${r.rWallIn.toFixed(1)} mm): dalga ureteci sigmiyor.`);
+      const maxShaft = Math.max(3.0, Math.floor((2.0 * Math.max(1.5, r.rWallIn - 4.3)) * 10) / 10);
+      const minMod = Math.ceil(((2.0 * (shaftR + 4.6 + r.t + 0.15)) / Math.max(40, r.zf - 0.92)) * 20) / 20;
+      const minZf = Math.ceil((2.0 * (shaftR + 4.6 + r.t + 0.46 * r.m + 0.15)) / Math.max(0.25, r.m) / 2) * 2;
+      errors.push(`Oversize giris mili (Ø${shaftDia} mm) veya kucuk kap ic capi (rWallIn=${r.rWallIn.toFixed(1)} mm): dalga ureteci sigmiyor.`);
+      pushIssue({
+        fieldId: 'sw_inputShaftDia_mm', tabId: null, label: 'Giris Mili Capi [mm]',
+        current: `Ø${shaftDia} mm`, min: '3.0 mm', max: `${maxShaft.toFixed(1)} mm`,
+        message: `Mil capi esnek kap ic bosluguna (Ø${(2 * r.rWallIn).toFixed(1)} mm) ve bilyalara yer birakmiyor.`,
+        keepAndAdapt: `Bu mil (Ø${shaftDia} mm) gerekiyorsa Dis Modulu m >= ${minMod.toFixed(2)} mm veya Zf >= ${minZf} yapin.`
+      });
     }
     const minorClr = 2.0 * r.w0 - (r.ha + r.hf);
     if (minorClr < 0.04) {
       errors.push(`Kisa eksende disler ayrilamiyor (bosluk=${minorClr.toFixed(3)} mm < 0.04 mm).`);
+      pushIssue({
+        fieldId: 'sw_module_mm', tabId: null, label: 'Dis Modulu m [mm]',
+        current: `${r.m} mm`, min: '0.25 mm', max: '2.0 mm',
+        message: '90° ekseninde dis ucu kurtarmasi yetersiz.',
+        keepAndAdapt: 'Modul m >= 0.30 mm secin.'
+      });
     }
     if (r.toothW >= r.cupL - 4.0) {
       errors.push(`Disli yuz genisligi (${r.toothW} mm) kap boyuna (${r.cupL} mm) gore cok buyuk.`);
+      pushIssue({
+        fieldId: 'sw_toothWidth_mm', tabId: null, label: 'Disli Yuz Genisligi [mm]',
+        current: `${r.toothW} mm`, min: '4.0 mm', max: `${Math.max(4, r.cupL - 5).toFixed(1)} mm`,
+        message: `Dis genisligi kap boyunun (${r.cupL} mm) elastik etek bolgesini tuketiyor.`,
+        keepAndAdapt: `Bu dis genisligi (${r.toothW} mm) gerekiyorsa Esnek Kap Boyu L >= ${(r.toothW + 6).toFixed(0)} mm yapin.`
+      });
     }
-    return { blocked: errors.length > 0, errors, warnings };
+    return { blocked: errors.length > 0, errors, warnings, fieldIssues };
   }
 
   // Cycloidal (Single or Tandem)
-  const validateStage = (s, sInp, label, checkCam) => {
+  const validateStage = (s, sInp, label, checkCam, isS2) => {
     const pfx = label ? `${label} ` : '';
+    const fId = (s1Id, s2Id) => (isS2 ? s2Id : s1Id);
+    const tCyc = isS2 ? 'tabTandem' : 'tabCyc';
+    const tDisc = isS2 ? 'tabTandem' : 'tabDisc';
+    const tHouse = isS2 ? 'tabTandem' : 'tabHouse';
+
     if (!Number.isFinite(s.rw) || s.rw < 10 || s.e < 0.2 || s.zp < 6) {
       errors.push(`${pfx}Temel sikloid parametreleri gecersiz (Rw >= 10 mm, e >= 0.2 mm, Zp >= 6).`);
+      pushIssue({
+        fieldId: fId('ringPitchRadius_mm', 'stage2Rw'), tabId: tCyc,
+        label: `${pfx}Pim Pitch Rw [mm]`, current: `${s.rw} mm`, min: '10.0 mm', max: null,
+        message: 'Rw >= 10 mm, e >= 0.2 mm ve Zp >= 6 olmalidir.',
+        keepAndAdapt: 'Gecerli fiziksel alt sinirlara cekin.'
+      });
       return;
     }
+
     if (s.shorteningRatio_K1 >= 0.94) {
-      errors.push(`${pfx}Kisaltma orani K1=${s.shorteningRatio_K1.toFixed(3)} >= 0.94: sikloid lob profili kendi uzerine katlaniyor (Rw artirin veya e dusurun).`);
+      const maxE = Math.floor(((0.90 * s.toothDiff * s.rw) / s.zp) * 100) / 100;
+      const minRw = Math.ceil(((s.e * s.zp) / (0.90 * s.toothDiff)) * 2) / 2;
+      const maxZp = Math.max(6, Math.floor((0.90 * s.toothDiff * s.rw) / s.e));
+      errors.push(`${pfx}Kisaltma orani K1=${s.shorteningRatio_K1.toFixed(3)} >= 0.94: sikloid lob profili kendi uzerine katlaniyor.`);
+      pushIssue({
+        fieldId: fId('eccentricity_mm', 'stage2Ecc'), tabId: tCyc,
+        label: `${pfx}Eksantrisite e [mm]`, current: `${s.e} mm`, min: '0.20 mm', max: `${maxE.toFixed(2)} mm`,
+        message: `K1=${s.shorteningRatio_K1.toFixed(3)} >= 0.94: profil kendine katlaniyor (cusp).`,
+        keepAndAdapt: `e=${s.e} mm sabit kalacaksa Pim Pitch Rw >= ${minRw.toFixed(1)} mm yapin veya Zp <= ${maxZp} dusurun.`
+      });
     }
-    if (s.pinChordGap_mm < 0.6) {
-      errors.push(`${pfx}Oversize sabit pim/rulman: cevredeki sabit pimler ust uste biniyor (bosluk=${s.pinChordGap_mm.toFixed(2)} mm < 0.60 mm).`);
+
+    if (s.pinChordGap_mm < 0.6 || s.rp + s.dr >= s.maxAllowedRollerRadius * 0.985) {
+      const maxDiaChord = s.pinChord_mm - 0.7;
+      const maxDiaUndercut = 2.0 * (s.maxAllowedRollerRadius * 0.96 - s.dr);
+      const maxPinD = Math.max(2.0, Math.floor(Math.min(maxDiaChord, maxDiaUndercut) * 10) / 10);
+      const minRwChord = (2.0 * s.rp + 0.8) / (2.0 * Math.sin(Math.PI / s.zp));
+      const rwNeeded = Math.ceil(Math.max(minRwChord, s.rw * ((s.rp + s.dr) / Math.max(0.2, s.maxAllowedRollerRadius * 0.94))) * 2) / 2;
+      const zpMax = Math.max(6, Math.floor(Math.PI / Math.asin(Math.min(0.99, (2.0 * s.rp + 0.8) / (2.0 * s.rw)))));
+      const msgTxt = s.pinChordGap_mm < 0.6
+        ? `${pfx}Oversize sabit pim/rulman: pimler ust uste biniyor (bosluk=${s.pinChordGap_mm.toFixed(2)} mm < 0.60 mm).`
+        : `${pfx}Alttan kesme (Undercut): pim capi izin verilen profil egriligini asiyor.`;
+      errors.push(msgTxt);
+      const useRoll = !isS2 && !!sInp.useBearingRollers;
+      pushIssue({
+        fieldId: useRoll ? 'rollerBearingName' : fId('ringPinDia_mm', 'stage2RingPinDia'),
+        tabId: useRoll ? 'tabHouse' : tCyc,
+        label: useRoll ? 'Pim Rulmani (Rulman Modunda)' : `${pfx}Sabit Pim Capi [mm]`,
+        current: useRoll ? `${s.rollerBearing.designation} (Ø${(2 * s.rp).toFixed(1)})` : `Ø${(2 * s.rp).toFixed(1)} mm`,
+        min: useRoll ? '5.0 mm (MR52-2RS)' : '2.0 mm',
+        max: `${maxPinD.toFixed(1)} mm`,
+        message: msgTxt,
+        keepAndAdapt: `Bu pim/rulman capi (Ø${(2 * s.rp).toFixed(1)} mm) gerekiyorsa Pim Pitch Rw >= ${rwNeeded.toFixed(1)} mm yapin veya Zp <= ${zpMax} adet secin.`
+      });
     }
-    if (s.rp + s.dr >= s.maxAllowedRollerRadius * 0.985) {
-      errors.push(`${pfx}Alttan kesme (Undercut): r_pim+dr=${(s.rp + s.dr).toFixed(2)} mm >= max izin verilen ${(s.maxAllowedRollerRadius * 0.985).toFixed(2)} mm.`);
-    }
+
     if (s.boreRadius >= s.rootRadius - 1.5) {
-      errors.push(`${pfx}Oversize merkez rulman: rulman dis capi (Ø${(2 * s.boreRadius).toFixed(1)} mm) dis dibine tasip disi kesiyor.`);
+      const maxOd = Math.max(10.0, Math.floor((s.rootRadius - 1.8) * 2 * 10) / 10);
+      const rwNeeded = Math.ceil((s.boreRadius + 3.0 + s.e + s.rp) * 2) / 2;
+      errors.push(`${pfx}Oversize merkez rulman: rulman dis capi (Ø${(2 * s.boreRadius).toFixed(1)} mm) dis dibine tasiyor.`);
+      pushIssue({
+        fieldId: fId('centerBearingName', 'stage2CenterBearingName'), tabId: tHouse,
+        label: `${pfx}Eksantrik Disk Rulmani`,
+        current: `${s.centerBearing.designation} (OD Ø${(2 * s.boreRadius).toFixed(1)} mm)`,
+        min: `${(sInp.inputShaftDia_mm + 2 * s.e + 2).toFixed(1)} mm (ic)`, max: `OD <= ${maxOd.toFixed(1)} mm`,
+        message: `Rulman dis capi dis dibini (Ø${(2 * s.rootRadius).toFixed(1)} mm) asiyor.`,
+        keepAndAdapt: `Bu rulman (${s.centerBearing.designation}) gerekiyorsa Pim Pitch Rw >= ${rwNeeded.toFixed(1)} mm yapin.`
+      });
     }
-    if (s.innerWeb_mm < 0.6) {
-      errors.push(`${pfx}Cikis delikleri merkez rulman yatagini kesiyor (ic et=${s.innerWeb_mm.toFixed(2)} mm < 0.60 mm).`);
+
+    const outHoleR = s.outputHoleDia_mm * 0.5;
+    const nOut = Math.max(3, Math.round(isS2 ? sInp.stage2OutPinCount ?? sInp.outputPinCount : sInp.outputPinCount));
+    const outPinD = isS2 ? (sInp.stage2OutPinDia ?? sInp.outputPinDia_mm) : sInp.outputPinDia_mm;
+    const outPitchR = isS2 ? (sInp.stage2OutPitchR ?? sInp.outputPitchRadius_mm) : sInp.outputPitchRadius_mm;
+    const outClr = Number(sInp.outputHoleClearance_mm) ?? 0.05;
+
+    if (s.innerWeb_mm < 0.6 || s.outerWeb_mm < 0.6) {
+      const rOutMin = s.boreRadius + outHoleR + 0.8;
+      const rOutMax = s.rootRadius - outHoleR - 0.8;
+      const maxPinAllow = Math.max(2.0, Math.floor(((s.rootRadius - s.boreRadius - 2.0) - 2 * s.e - 2 * outClr) * 10) / 10);
+      const msg = s.innerWeb_mm < 0.6
+        ? `${pfx}Cikis delikleri merkez rulman yatagini kesiyor (ic et=${s.innerWeb_mm.toFixed(2)} mm < 0.60 mm).`
+        : `${pfx}Cikis delikleri sikloid dis profilini delip disari tasiyor (dis et=${s.outerWeb_mm.toFixed(2)} mm < 0.60 mm).`;
+      errors.push(msg);
+      if (rOutMin < rOutMax) {
+        pushIssue({
+          fieldId: fId('outputPitchRadius_mm', 'stage2OutPitchR'), tabId: tDisc,
+          label: `${pfx}Cikis Pitch R_out [mm]`, current: `${outPitchR} mm`,
+          min: `${rOutMin.toFixed(1)} mm`, max: `${rOutMax.toFixed(1)} mm`,
+          message: msg,
+          keepAndAdapt: `R_out=${outPitchR} mm sabit kalacaksa Cikis Pimi Capini <= ${maxPinAllow.toFixed(1)} mm yapin veya Pim Pitch Rw'yi buyutun.`
+        });
+      } else {
+        pushIssue({
+          fieldId: fId('outputPinDia_mm', 'stage2OutPinDia'), tabId: tDisc,
+          label: `${pfx}Cikis Pimi Capi [mm]`, current: `Ø${outPinD} mm`,
+          min: '2.0 mm', max: `${maxPinAllow.toFixed(1)} mm`,
+          message: msg,
+          keepAndAdapt: `Bu cikis pimi capi (Ø${outPinD} mm) gerekiyorsa Pim Pitch Rw'yi buyutun veya daha kucuk Merkez Rulman secin.`
+        });
+      }
     }
-    if (s.outerWeb_mm < 0.6) {
-      errors.push(`${pfx}Cikis delikleri sikloid dis profilini delip disari tasiyor (dis et=${s.outerWeb_mm.toFixed(2)} mm < 0.60 mm).`);
-    }
+
     if (s.adjacentHoleWeb_mm < 0.6) {
-      errors.push(`${pfx}Komsu cikis delikleri birbirini kesiyor (ara et=${s.adjacentHoleWeb_mm.toFixed(2)} mm < 0.60 mm).`);
+      const maxN = Math.max(3, Math.floor(Math.PI / Math.asin(Math.min(0.99, (s.outputHoleDia_mm + 0.8) / (2.0 * Math.max(1, outPitchR))))));
+      const maxPinByChord = Math.max(2.0, Math.floor((2 * outPitchR * Math.sin(Math.PI / nOut) - 0.8 - 2 * s.e - 2 * outClr) * 10) / 10);
+      const msg = `${pfx}Komsu cikis delikleri birbirini kesiyor (ara et=${s.adjacentHoleWeb_mm.toFixed(2)} mm < 0.60 mm).`;
+      errors.push(msg);
+      pushIssue({
+        fieldId: fId('outputPinCount', 'stage2OutPinCount'), tabId: tDisc,
+        label: `${pfx}Cikis Pimi Adedi N_out`, current: `${nOut} adet`,
+        min: '3 adet', max: `${maxN} adet`,
+        message: msg,
+        keepAndAdapt: `N_out=${nOut} gerekiyorsa R_out'u buyutun veya Cikis Pimi Capini <= ${maxPinByChord.toFixed(1)} mm yapin.`
+      });
     }
+
     if (checkCam && s.camMinWall_mm < 0.4) {
-      errors.push(`${pfx}Eksantrik kam duvar kalinligi yetersiz (${s.camMinWall_mm.toFixed(2)} mm < 0.40 mm): giris mili kam capini deliyor.`);
+      const maxShaft = Math.max(3.0, Math.floor((s.centerBearing.bore - 2.0 * s.e - 0.9) * 10) / 10);
+      const minBearBore = Math.ceil((Number(sInp.inputShaftDia_mm) || 5) + 2.0 * s.e + 1.0);
+      const msg = `${pfx}Eksantrik kam duvar kalinligi yetersiz (${s.camMinWall_mm.toFixed(2)} mm < 0.40 mm): giris mili kam capini deliyor.`;
+      errors.push(msg);
+      pushIssue({
+        fieldId: 'inputShaftDia_mm', tabId: 'tabHouse',
+        label: 'Giris Mili Capi [mm]', current: `Ø${sInp.inputShaftDia_mm} mm`,
+        min: '3.0 mm', max: `${maxShaft.toFixed(1)} mm`,
+        message: msg,
+        keepAndAdapt: `Bu giris mili (Ø${sInp.inputShaftDia_mm} mm) gerekiyorsa Eksantrik Disk Rulmani ic capini >= ${minBearBore} mm secin veya Eksantrisite e'yi kucultun.`
+      });
     }
+
     if (
       s.disc1MinPinClearance_mm < -0.02 ||
       (sInp.dualDisc && s.disc2MinPinClearance_mm < -0.02) ||
@@ -1355,16 +1537,23 @@ export function evaluateGeometryGuard(driveType, rawInp, r) {
     }
     if (s.housingOuterR <= s.rw + s.rp + 2.0) {
       errors.push(`${pfx}Kasa dis duvar payi sabit pim ceplerini kurtarmiyor.`);
+      pushIssue({
+        fieldId: 'housingWall_mm', tabId: 'tabHouse',
+        label: 'Kasa Dis Duvar Payi [mm]', current: `${sInp.housingWall_mm} mm`,
+        min: '3.5 mm', max: null,
+        message: 'Kasa dis duvar payi sabit pim cepleri icin yetersiz.',
+        keepAndAdapt: 'Kasa Dis Duvar Payini en az 4.0 mm yapin.'
+      });
     }
   };
 
   if (r.isTandem) {
-    validateStage(r.stage1, inp, '[K1]', true);
-    validateStage(r.stage2, r.inp2, '[K2]', false);
+    validateStage(r.stage1, inp, '[K1]', true, false);
+    validateStage(r.stage2, r.inp2, '[K2]', false, true);
   } else {
-    validateStage(r, inp, '', true);
+    validateStage(r, inp, '', true, false);
   }
-  return { blocked: errors.length > 0, errors, warnings };
+  return { blocked: errors.length > 0, errors, warnings, fieldIssues };
 }
 
 export function autoFixGeometry(driveType, rawInp) {
@@ -1662,4 +1851,127 @@ export function sizeByTorque(driveType, rawInp) {
     input: inp,
     summary: `T2=${inp.torqueOut_Nm} Nm icin secildi: Rw=${inp.ringPitchRadius_mm} mm, e=${inp.eccentricity_mm} mm, b=${inp.discWidth_mm} mm, mil Ø${inp.inputShaftDia_mm} mm, merkez=${inp.centerBearingName}, cikis=${inp.outputBearingName}.`
   };
+}
+
+export function adaptOthersForIssue(driveType, rawInp, primaryIssue) {
+  const inp = { ...rawInp };
+  const fId = primaryIssue?.fieldId || '';
+
+  if (driveType === 'planetary') {
+    if (fId === 'pl_inputShaftDia_mm') {
+      const zs = Math.max(12, Math.round(Number(inp.zs) || 18));
+      const shaftR = (Number(inp.inputShaftDia_mm) || 6) * 0.5;
+      const minMod = (shaftR + 1.0) / Math.max(0.8, 0.5 * zs - 1.35);
+      const std = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0];
+      inp.module_mm = std.find(m => m >= minMod) || Math.ceil(minMod * 10) / 10;
+      return autoFixGeometry('planetary', inp);
+    }
+    if (fId === 'pl_np') {
+      inp.np = Math.max(2, Math.min(6, Math.round(Number(inp.np) || 3)));
+      const zp = Math.max(12, Math.round(Number(inp.zp) || 27));
+      const m = Math.max(0.5, Number(inp.module_mm) || 1.25);
+      let zs = Math.max(12, Math.round(Number(inp.zs) || 18));
+      for (let cand = 12; cand <= 120; cand++) {
+        const zr = cand + 2 * zp;
+        const orbR = 0.5 * m * (cand + zp);
+        const raP = 0.5 * m * zp + 0.95 * m;
+        if ((cand + zr) % inp.np === 0 && 2.0 * orbR * Math.sin(Math.PI / inp.np) - 2.0 * raP >= 0.8 && cand >= zs) {
+          zs = cand;
+          break;
+        }
+      }
+      inp.zs = zs;
+      return autoFixGeometry('planetary', inp);
+    }
+    return autoFixGeometry('planetary', inp);
+  }
+
+  if (driveType === 'strainwave') {
+    if (fId === 'sw_toothWidth_mm') {
+      inp.cupLength_mm = Math.max(Number(inp.cupLength_mm) || 28, (Number(inp.toothWidth_mm) || 10) + 8.0);
+      return inp;
+    }
+    if (fId === 'sw_inputShaftDia_mm') {
+      const zf = Math.max(40, Math.round((Number(inp.zf) || 100) / 2) * 2);
+      inp.zf = zf;
+      const shaftR = (Number(inp.inputShaftDia_mm) || 5) * 0.5;
+      const t = Math.max(0.35, Number(inp.wallThickness_mm) || 0.65);
+      const minMod = (2.0 * (shaftR + 5.4 + t)) / Math.max(40, zf - 0.92);
+      inp.module_mm = Math.ceil(Math.max(Number(inp.module_mm) || 0.5, minMod) * 20) / 20;
+      const r0 = 0.5 * inp.module_mm * zf;
+      inp.cupLength_mm = Math.max(Number(inp.cupLength_mm) || 28, Math.round(0.52 * 2 * r0));
+      return inp;
+    }
+    return autoFixGeometry('strainwave', inp);
+  }
+
+  // Cycloidal: preserve user's locked primary parameter and expand Rw / bearings around it
+  if (fId === 'ringPinDia_mm' || fId === 'rollerBearingName' || fId === 'stage2RingPinDia') {
+    const isS2 = fId === 'stage2RingPinDia';
+    const zp = isS2 ? (Number(inp.stage2Pins) || 16) : (Number(inp.pins) || 30);
+    const k = isS2 ? (Number(inp.stage2ToothDiff) || 1) : (Number(inp.toothDiff) || 1);
+    const e = isS2 ? (Number(inp.stage2Ecc) || 1.5) : (Number(inp.eccentricity_mm) || 1.0);
+    const dr = Number(inp.profileClearance_mm) ?? 0.05;
+    const pinD = isS2
+      ? (Number(inp.stage2RingPinDia) || 8)
+      : (inp.useBearingRollers ? CATALOG.findBearing(inp.rollerBearingName).od : (Number(inp.ringPinDia_mm) || 5));
+    const rp = pinD * 0.5;
+    let rwNew = Math.ceil(((pinD + 1.2) / (2.0 * Math.sin(Math.PI / zp))) * 2) / 2;
+    rwNew = Math.max(rwNew, Math.ceil(((e * zp) / (0.82 * k)) * 2) / 2);
+    for (let iter = 0; iter < 30; iter++) {
+      const maxR = computeMaxRollerRadius(zp, rwNew, e, k) * 0.92;
+      if (rp + dr <= maxR && 2 * rwNew * Math.sin(Math.PI / zp) - pinD >= 0.9) break;
+      rwNew += 2.0;
+    }
+    if (isS2) inp.stage2Rw = rwNew;
+    else inp.ringPitchRadius_mm = rwNew;
+    return autoFixGeometry('cycloidal', inp);
+  }
+
+  if (fId === 'eccentricity_mm' || fId === 'stage2Ecc') {
+    const isS2 = fId === 'stage2Ecc';
+    const zp = isS2 ? (Number(inp.stage2Pins) || 16) : (Number(inp.pins) || 30);
+    const k = isS2 ? (Number(inp.stage2ToothDiff) || 1) : (Number(inp.toothDiff) || 1);
+    const e = isS2 ? (Number(inp.stage2Ecc) || 1.5) : (Number(inp.eccentricity_mm) || 1.0);
+    const rwMin = Math.ceil(((e * zp) / (0.80 * k)) * 2) / 2;
+    if (isS2) inp.stage2Rw = Math.max(Number(inp.stage2Rw) || 48, rwMin);
+    else inp.ringPitchRadius_mm = Math.max(Number(inp.ringPitchRadius_mm) || 35, rwMin);
+    if (!isS2) {
+      const minBore = (Number(inp.inputShaftDia_mm) || 5) + 2.0 * e + 2.0;
+      const fitC = CATALOG.ballBearings.filter(b => b.bore >= minBore).sort((a, b) => a.od - b.od)[0];
+      if (fitC) inp.centerBearingName = fitC.designation;
+    }
+    return autoFixGeometry('cycloidal', inp);
+  }
+
+  if (fId === 'inputShaftDia_mm') {
+    const e = Number(inp.eccentricity_mm) || 1.0;
+    const minBore = (Number(inp.inputShaftDia_mm) || 5) + 2.0 * e + 2.0;
+    const fitC = CATALOG.ballBearings.filter(b => b.bore >= minBore).sort((a, b) => a.od - b.od)[0];
+    if (fitC) {
+      inp.centerBearingName = fitC.designation;
+      const pinD = inp.useBearingRollers ? CATALOG.findBearing(inp.rollerBearingName).od : (Number(inp.ringPinDia_mm) || 5);
+      const minRw = Math.ceil((fitC.od * 0.5 + 10.0 + e + pinD * 0.5) * 2) / 2;
+      inp.ringPitchRadius_mm = Math.max(Number(inp.ringPitchRadius_mm) || 35, minRw);
+    }
+    return autoFixGeometry('cycloidal', inp);
+  }
+
+  if (fId === 'centerBearingName' || fId === 'outputPinDia_mm' || fId === 'outputPitchRadius_mm' || fId === 'outputPinCount') {
+    const cb = CATALOG.findBearing(inp.centerBearingName);
+    const e = Number(inp.eccentricity_mm) || 1.0;
+    const outClr = Number(inp.outputHoleClearance_mm) ?? 0.05;
+    const holeD = (Number(inp.outputPinDia_mm) || 8) + 2 * e + 2 * outClr;
+    const nOut = Math.max(3, Math.round(Number(inp.outputPinCount) || 6));
+    const minRoutByChord = (holeD + 2.0) / (2.0 * Math.sin(Math.PI / nOut));
+    const minRoutByBore = cb.od * 0.5 + holeD * 0.5 + 2.0;
+    const rOutNeed = Math.max(Number(inp.outputPitchRadius_mm) || 22, minRoutByChord, minRoutByBore);
+    const pinD = inp.useBearingRollers ? CATALOG.findBearing(inp.rollerBearingName).od : (Number(inp.ringPinDia_mm) || 5);
+    const minRw = Math.ceil((rOutNeed + holeD * 0.5 + 2.5 + e + pinD * 0.5) * 2) / 2;
+    inp.ringPitchRadius_mm = Math.max(Number(inp.ringPitchRadius_mm) || 35, minRw);
+    if (fId !== 'outputPitchRadius_mm') inp.outputPitchRadius_mm = Math.round(rOutNeed * 10) / 10;
+    return autoFixGeometry('cycloidal', inp);
+  }
+
+  return autoFixGeometry('cycloidal', inp);
 }

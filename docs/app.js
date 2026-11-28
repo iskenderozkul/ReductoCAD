@@ -2,19 +2,20 @@ import {
   CATALOG,
   DISCLAIMER_TR,
   PRESETS,
+  adaptOthersForIssue,
   autoFixGeometry,
   computeDesign,
   evaluateGeometryGuard,
   pickFittingRollerBearing,
   sizeByTorque
-} from './engine.js?v=20261128';
+} from './engine.js?v=20261128b';
 import {
   exportCadGuideTxt,
   exportFreeCadScript,
   exportFusion360Script,
   exportSolidWorks2020Macro,
   exportSolidWorksEquations
-} from './parametric_cad.js?v=20261128';
+} from './parametric_cad.js?v=20261128b';
 import {
   buildAssembly,
   buildFullPackageEntries,
@@ -30,10 +31,10 @@ import {
   exportPartStep,
   exportStlBinary,
   scallopedRing2D
-} from './cad.js?v=20261128';
-import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js?v=20261128';
-import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js?v=20261128';
-import { Viewer3D } from './viewer3d.js?v=20261128';
+} from './cad.js?v=20261128b';
+import { PLANETARY_PRESETS, buildPlanetaryAssembly, computePlanetary, drawPlanetary2D } from './drives/planetary.js?v=20261128b';
+import { STRAINWAVE_PRESETS, buildStrainWaveAssembly, computeStrainWave, drawStrainWave2D } from './drives/strainwave.js?v=20261128b';
+import { Viewer3D } from './viewer3d.js?v=20261128b';
 
 const $ = id => document.getElementById(id);
 
@@ -555,9 +556,57 @@ function switchDrive(drive) {
   recalculate();
 }
 
+function renderFieldIssues(guard) {
+  document.querySelectorAll('.field-row.field-error, .field-col.field-error').forEach(el => el.classList.remove('field-error'));
+  document.querySelectorAll('.field-err-hint').forEach(el => el.remove());
+  document.querySelectorAll('.side-tabs button.tab-has-error').forEach(el => el.classList.remove('tab-has-error'));
+
+  const issues = guard?.fieldIssues || [];
+  const errTabs = new Set();
+  for (const iss of issues) {
+    const inpEl = $(iss.fieldId);
+    if (!inpEl) continue;
+    const row = inpEl.closest('.field-row, .field-col');
+    if (row) {
+      row.classList.add('field-error');
+      const hint = document.createElement('div');
+      hint.className = 'field-err-hint';
+      hint.innerHTML =
+        `<b>${iss.label}:</b> Girilen <b>${iss.current}</b> uyumsuz` +
+        (iss.rangeText ? ` — <b>${iss.rangeText}</b>` : '') +
+        `<span class="adapt-tip">💡 Bu deger gerekiyorsa: ${iss.keepAndAdapt}</span>`;
+      row.insertAdjacentElement('afterend', hint);
+    }
+    if (iss.tabId) {
+      errTabs.add(iss.tabId);
+      const tBtn = document.querySelector(`.side-tabs button[data-tab="${iss.tabId}"]`);
+      if (tBtn) tBtn.classList.add('tab-has-error');
+    }
+  }
+
+  // If current Cycloidal tab has no error while another tab has one, focus the first error tab so the red parameter is immediately visible
+  if (currentDrive === 'cycloidal' && errTabs.size > 0) {
+    const activeTab = document.querySelector('#sidebarCycloidal .tab-pane.active')?.id;
+    if (activeTab && !errTabs.has(activeTab)) {
+      const firstErrTab = [...errTabs][0];
+      document.querySelectorAll('#sidebarCycloidal .side-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === firstErrTab));
+      document.querySelectorAll('#sidebarCycloidal .tab-pane').forEach(p => p.classList.toggle('active', p.id === firstErrTab));
+    }
+  }
+}
+
 function renderGuardOverlays() {
   const blocked = !!currentGuard?.blocked;
-  const htmlItems = (currentGuard?.errors || []).map(e => `<li>${e}</li>`).join('');
+  const issues = currentGuard?.fieldIssues || [];
+  const htmlItems = issues.length > 0
+    ? issues.map(iss =>
+      `<li><b>${iss.label}</b> (Girilen: <b>${iss.current}</b>` +
+      (iss.rangeText ? ` | <b>${iss.rangeText}</b>` : '') +
+      `)<br><span style="color:var(--muted)">${iss.message}</span><br>` +
+      `<span style="color:#0369a1;font-weight:600">💡 ${iss.keepAndAdapt}</span></li>`
+    ).join('')
+    : (currentGuard?.errors || []).map(e => `<li>${e}</li>`).join('');
+
   for (const [ovId, listId] of [['guardOverlay3d', 'guardList3d'], ['guardOverlay2d', 'guardList2d']]) {
     const ov = $(ovId);
     const ul = $(listId);
@@ -566,12 +615,23 @@ function renderGuardOverlays() {
   }
   const btnFix = $('btnAutoFix');
   if (btnFix) btnFix.style.display = blocked ? 'block' : 'none';
+  const btnAdapt = $('btnAdaptOthers');
+  if (btnAdapt) btnAdapt.style.display = blocked && issues.length > 0 ? 'block' : 'none';
+  renderFieldIssues(currentGuard);
 }
 
 function runAutoFix() {
   readFormToInput();
   const fixed = autoFixGeometry(currentDrive, currentInp);
   loadInputToForm(fixed);
+  recalculate();
+}
+
+function runAdaptOthers() {
+  readFormToInput();
+  const primary = currentGuard?.fieldIssues?.[0] || null;
+  const adapted = adaptOthersForIssue(currentDrive, currentInp, primary);
+  loadInputToForm(adapted);
   recalculate();
 }
 
@@ -1083,6 +1143,9 @@ function setupEvents() {
   $('btnAutoFix').addEventListener('click', runAutoFix);
   $('btnGuardFix3d').addEventListener('click', runAutoFix);
   $('btnGuardFix2d').addEventListener('click', runAutoFix);
+  $('btnAdaptOthers').addEventListener('click', runAdaptOthers);
+  $('btnGuardAdapt3d').addEventListener('click', runAdaptOthers);
+  $('btnGuardAdapt2d').addEventListener('click', runAdaptOthers);
 
   $('motorMountName').addEventListener('change', e => {
     $('inputShaftDia_mm').value = CATALOG.findMotorMount(e.target.value).shaftDia_mm;

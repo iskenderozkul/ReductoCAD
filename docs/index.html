@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>CycloReducto 2.0 Web — Sikloidal, Planet &amp; Gerinim Dalgali Disli CAD</title>
-  <link rel="stylesheet" href="./style.css?v=20261128">
+  <link rel="stylesheet" href="./style.css?v=20261128b">
   <script type="importmap">
   {
     "imports": {
@@ -338,7 +338,8 @@
 
       <div class="status-wrap">
         <div id="statusBox" class="status-box ok">Hazirlaniyor...</div>
-        <button id="btnAutoFix" class="autofix-btn" style="display:none">⚡ Guvenli Olculere Otomatik Duzelt</button>
+        <button id="btnAutoFix" class="autofix-btn" style="display:none">⚡ Hatali Degeri Guvenli Sinira Cek</button>
+        <button id="btnAdaptOthers" class="adapt-btn" style="display:none">🔧 Bu Degeri Koru &amp; Digerlerini Uyarla</button>
       </div>
     </aside>
 
@@ -414,9 +415,12 @@
             <div id="guardOverlay3d" class="guard-overlay">
               <div class="guard-card">
                 <h4>GEOMETRI KORUMA — OVERSIZE / CAKISMA ENGELLENDI</h4>
-                <p>Girilen olculer geometrik olarak kendini kesen veya imkansiz bir montaj olusturdugundan bozuk 3B model ve CAD ciktisi uretimi engellendi:</p>
+                <p>Kirmiziyla isaretlenen parametre(ler) mevcut olculerle uyumsuz. Alt/ust sinirlari inceleyebilir veya asagidaki seceneklerden birini uygulayabilirsiniz:</p>
                 <ul id="guardList3d"></ul>
-                <button id="btnGuardFix3d" class="autofix-btn">⚡ Guvenli Olculere Otomatik Duzelt</button>
+                <div class="guard-btn-row">
+                  <button id="btnGuardFix3d" class="autofix-btn">⚡ Hatali Degeri Sinira Cek</button>
+                  <button id="btnGuardAdapt3d" class="adapt-btn">🔧 Bu Degeri Koru &amp; Digerlerini Uyarla</button>
+                </div>
               </div>
             </div>
             <aside class="parts-drawer">
@@ -462,9 +466,12 @@
             <div id="guardOverlay2d" class="guard-overlay">
               <div class="guard-card">
                 <h4>GEOMETRI KORUMA — OVERSIZE / CAKISMA ENGELLENDI</h4>
-                <p>Bozuk geometri olusumunu onlemek icin cizim ve CAD indirmeleri durduruldu:</p>
+                <p>Kirmiziyla isaretlenen parametre(ler) uyumsuz oldugundan cizim ve CAD indirmeleri durduruldu:</p>
                 <ul id="guardList2d"></ul>
-                <button id="btnGuardFix2d" class="autofix-btn">⚡ Guvenli Olculere Otomatik Duzelt</button>
+                <div class="guard-btn-row">
+                  <button id="btnGuardFix2d" class="autofix-btn">⚡ Hatali Degeri Sinira Cek</button>
+                  <button id="btnGuardAdapt2d" class="adapt-btn">🔧 Bu Degeri Koru &amp; Digerlerini Uyarla</button>
+                </div>
               </div>
             </div>
           </div>
@@ -523,6 +530,6 @@
     </div>
   </div>
 
-  <script type="module" src="./app.js?v=20261128"></script>
+  <script type="module" src="./app.js?v=20261128b"></script>
 </body>
 </html>
